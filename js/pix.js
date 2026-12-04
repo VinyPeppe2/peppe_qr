@@ -1,0 +1,234 @@
+/* Leitor QR - Peppe · js/pix.js
+ * Pix: dados salvos, máscaras, cobranças e WhatsApp.
+ * Depende de: base.js, result.js
+ * Script clássico: compartilha o escopo global com os demais módulos (carregados em ordem pelo index.html).
+ * As instruções soltas (ligação de eventos e renders iniciais) rodam em PeppeGuard.step(): se uma falhar,
+ * o erro é registrado em Ajustes > Diagnóstico e o resto do módulo continua.
+ */
+"use strict";
+PeppeGuard.mod("pix");
+
+/* ================= Pix ================= */
+let pixProfile = jget("peppe-pixprofile", null);
+PeppeGuard.step("pix#1", () => {
+if (!pixProfile || typeof pixProfile.key !== "string" || !pixProfile.key) pixProfile = null;
+});
+
+let charges = jget("peppe-charges", []);
+PeppeGuard.step("pix#2", () => {
+if (!Array.isArray(charges)) charges = [];
+charges = charges.filter(c => c && typeof c.id === "string" && Number.isFinite(c.amount)).slice(0, C.CHARGE_CAP);
+});
+
+const saveCharges = () => { jset("peppe-charges", charges); if (typeof syncScanPaid === "function") syncScanPaid(); if (typeof ctSyncCobrancas === "function") ctSyncCobrancas(); };
+let pixShowKey = false, pixEditing = false, pixCharge = null;
+const pixUsingProfile = () => !!pixProfile && !pixEditing;
+const pixData = () => pixUsingProfile() ? pixProfile : { key: C.normalizePixKey($("pixKey").value), name: $("pixName").value, city: $("pixCity").value };
+function renderPixProfile() {
+  const has = pixUsingProfile();
+  $("pixProfile").classList.toggle("hidden", !has);
+  $("pixFields").classList.toggle("hidden", has);
+  // Modo rápido: com os dados salvos, só o valor e "Gerar"; o resto fica em "Modo completo".
+  const quick = has && settings.pixQuick !== false;
+  $("pixQuickBtn").classList.toggle("hidden", !has);
+  $("pixMore").classList.toggle("hidden", quick);
+  $("pixQuickBtn").textContent = t(quick ? "pix_quick_off" : "pix_quick_on");
+  $("pixQuickBtn").setAttribute("aria-pressed", String(quick));
+  if (!has) return;
+  $("ppName").textContent = pixProfile.name + " · " + pixProfile.city;
+  $("ppKind").textContent = t("pk_" + (C.pixKeyKind(pixProfile.key) || "unknown"));
+  $("ppKey").textContent = pixShowKey ? pixProfile.key : C.maskPixKey(pixProfile.key);
+  $("ppEye").textContent = t(pixShowKey ? "pp_hide" : "pp_show"); $("ppEye").setAttribute("aria-pressed", String(pixShowKey));
+}
+PeppeGuard.step("pix#3", () => {
+$("pixQuickBtn").onclick = () => { settings.pixQuick = settings.pixQuick === false; saveSettings(); renderPixProfile(); };
+if (settings.pixValidity) $("pixValid").value = settings.pixValidity;
+$("ppEye").onclick = () => { pixShowKey = !pixShowKey; renderPixProfile(); };
+$("ppEdit").onclick = () => {
+  const kind = C.pixKeyKind(pixProfile.key);
+  pixEditing = true; $("pixKeyType").value = { email: "email", phone: "phone", cnpj: "cnpj", evp: "evp", cpf_phone: "cpf" }[kind] || "auto";
+  $("pixKey").value = pixProfile.key; $("pixName").value = pixProfile.name; $("pixCity").value = pixProfile.city; $("pixSave").checked = true;
+  applyKeyType(); renderPixProfile();
+};
+$("ppDelete").onclick = async () => {
+  if (!(await uiConfirm(t("pp_delete_confirm"), { danger: true }))) return;
+  pixProfile = null; pixEditing = false; pixShowKey = false;
+  try { localStorage.removeItem("peppe-pixprofile"); } catch {}
+  ["pixKey", "pixName", "pixCity"].forEach(i => { $(i).value = ""; }); $("pixKeyType").value = "auto"; applyKeyType();
+  renderPixProfile(); toast(t("pp_deleted"));
+};
+});
+
+const KEYPH = { cpf: "000.000.000-00", cnpj: "00.000.000/0000-00", phone: "(11) 99999-0000", email: "nome@email.com", evp: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" };
+const KEYMODE = { cpf: "numeric", cnpj: "numeric", phone: "tel", email: "email", evp: "text", auto: "text" };
+function pixKeyHint() {
+  const ty = $("pixKeyType").value, v = $("pixKey").value, d = v.replace(/\D/g, "");
+  if (ty === "cpf" && d.length === 11) return t(C.cpfValid(d) ? "kv_cpf_ok" : "kv_cpf_bad");
+  if (ty === "cnpj" && d.length === 14) return t(C.cnpjValid(d) ? "kv_cnpj_ok" : "kv_cnpj_bad");
+  const kind = C.pixKeyKind(C.normalizePixKey(v));
+  return ty === "auto" && kind ? t("pixkey_" + kind) : "";
+}
+function applyKeyType() {
+  const ty = $("pixKeyType").value;
+  $("pixKey").placeholder = KEYPH[ty] || t("pix_key_ph");
+  $("pixKey").inputMode = KEYMODE[ty] || "text";
+  $("pixKey").value = C.keyMask(ty, $("pixKey").value);
+  $("pixKeyHint").textContent = pixKeyHint();
+}
+PeppeGuard.step("pix#4", () => {
+$("pixKeyType").onchange = applyKeyType;
+$("pixKey").oninput = () => {
+  const ty = $("pixKeyType").value;
+  if (ty !== "auto") { const m = C.keyMask(ty, $("pixKey").value); if (m !== $("pixKey").value) $("pixKey").value = m; }
+  $("pixKeyHint").textContent = pixKeyHint();
+};
+$("pixAmount").oninput = () => { const m = C.moneyMask($("pixAmount").value); if (m !== $("pixAmount").value) $("pixAmount").value = m; };
+$("pixPhone").oninput = () => { const m = C.phoneMask($("pixPhone").value); if (m !== $("pixPhone").value) $("pixPhone").value = m; };
+});
+
+const fmtDateTime = iso => new Date(iso).toLocaleString(LANGTAG[lang], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const fmtHM = m => { const h = Math.floor(m / 60), mm = m % 60; return h ? h + " h" + (mm ? " " + String(mm).padStart(2, "0") + " min" : "") : mm + " min"; };
+// Identificador automático (txid do Pix): PEP + AAMMDD + nº do dia. Mantém a contagem neste aparelho.
+// Nome do vendedor para o código da venda: o digitado em Configurações, senão o usuário do servidor da festa, senão o nome do negócio.
+function sellerName() { return (settings.seller || "").trim() || (typeof sync !== "undefined" && sync.user && sync.user.name) || (settings.biz && settings.biz.name) || ""; }
+function nextRef() {
+  const now = new Date(), day = C.chargeRef(now, 1).slice(0, 9), s = jget("peppe-chargeseq", {});
+  const n = (s && s.d === day ? Number(s.n) || 0 : 0) + 1;
+  jset("peppe-chargeseq", { d: day, n });
+  return C.chargeRef(now, n);
+}
+function waText(c) {
+  return t("wa_msg", {
+    amount: fmtMoney(c.amount), desc: c.desc ? t("wa_desc", { x: c.desc }) : "", code: c.payload, name: c.name || "", key: c.key || "",
+    ref: c.ref ? t("wa_ref", { r: c.ref }) : "", due: c.due ? t("wa_due", { d: fmtDate(c.due, true) }) : "",
+    valid: c.expiresAt ? t("wa_valid", { d: fmtDateTime(c.expiresAt) }) : "",
+    link: c.link ? t("wa_link", { l: c.link }) : ""
+  });
+}
+/* ---- Modelos de mensagem (cobrança leve) ---- */
+const TPL_IDS = ["remind", "proof", "thanks"];
+const tplBody = id => (settings.tpl && typeof settings.tpl[id] === "string" && settings.tpl[id].trim()) ? settings.tpl[id] : t("tpl_body_" + id);
+function whenPhrase(iso) {
+  const d = new Date(iso), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(d) - day(n)) / 86400000), h = d.toLocaleTimeString(LANGTAG[lang], { hour: "2-digit", minute: "2-digit" });
+  return diff === 0 ? t("tpl_w_today", { h }) : diff === 1 ? t("tpl_w_tomorrow", { h }) : diff === -1 ? t("tpl_w_yesterday", { h })
+    : t("tpl_w_date", { d: d.toLocaleDateString(LANGTAG[lang], { day: "2-digit", month: "2-digit" }), h });
+}
+function tplVars(c) {
+  const created = new Date(c.ts), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((day(n) - day(created)) / 86400000);
+  let venc = "";
+  if (c.expiresAt) venc = t(C.chargeState(c).state === "expired" ? "tpl_was_exp" : "tpl_will_exp", { w: whenPhrase(c.expiresAt) });
+  else if (c.due) venc = t("tpl_due", { d: fmtDate(c.due) });
+  return {
+    negocio: (settings.biz && settings.biz.name) || "", recibofrase: c.receiptUrl ? t("tpl_receipt", { l: c.receiptUrl }) : "", linkfrase: c.link ? t("tpl_link", { l: c.link }) : "", link: c.link || "", saudacao: c.client ? ", " + c.client.split(" ")[0] : "", cliente: c.client || "", valor: fmtMoney(c.amount), descricao: c.desc ? t("tpl_desc", { d: c.desc }) : "", venc, ref: c.ref || "", nome: c.name || "",
+    quando: diff <= 0 ? t("tpl_q_today") : diff === 1 ? t("tpl_q_yesterday") : t("tpl_q_date", { d: created.toLocaleDateString(LANGTAG[lang], { day: "2-digit", month: "2-digit" }) })
+  };
+}
+const tplText = (c, id) => C.fillTemplate(tplBody(id), tplVars(c));
+async function sendWa(c, tpl) {
+  // Com conta na nuvem, o link rastreado entra na mensagem (se a API falhar, segue sem ele)
+  if (typeof cloudEnsureLink === "function") { try { await cloudEnsureLink(c); } catch { /* segue sem link */ } }
+  const text = tpl ? tplText(c, tpl) : waText(c);
+  if (typeof auditLog === "function") auditLog("msg", c, tpl || "cobranca");
+  // Prévia editável antes de abrir o WhatsApp (se o módulo faltar, abre direto)
+  if (typeof showWaPreview === "function") showWaPreview({ phone: c.phone, text, who: c.client || "" });
+  else openUrl(C.waLink(c.phone, text));
+}
+function renderTplEditor() {
+  const box = $("tplEditor"); if (!box) return;
+  box.replaceChildren(...TPL_IDS.map(id => {
+    const ta = el("textarea", { rows: "4", spellcheck: "false", "aria-label": t("tpl_" + id) });
+    ta.value = tplBody(id);
+    ta.oninput = () => { settings.tpl = Object.assign({}, settings.tpl); settings.tpl[id] = ta.value.slice(0, 600); saveSettings(); };
+    return el("div", { class: "field" }, el("label", { text: t("tpl_" + id) }), ta);
+  }));
+}
+PeppeGuard.step("pix#tpl", () => {
+  $("tplReset").onclick = () => { delete settings.tpl; saveSettings(); renderTplEditor(); };
+  renderTplEditor();
+});
+PeppeGuard.step("pix#5", () => {
+
+$("makePix").onclick = () => {
+  const { key, name, city } = pixData();
+  const rawAmt = $("pixAmount").value.trim(), amount = C.moneyParse(rawAmt), typedTxid = $("pixTxid").value.trim();
+  if (!key || !C.sanitizePixText(name, 25) || !C.sanitizePixText(city, 15)) { toast(t("pix_fill")); return; }
+  const kty = $("pixKeyType").value;
+  if (!pixUsingProfile() && ((kty === "cpf" && !C.cpfValid(key)) || (kty === "cnpj" && !C.cnpjValid(key)))) { toast(t(kty === "cpf" ? "kv_cpf_bad" : "kv_cnpj_bad")); return; }
+  if (rawAmt && !amount) { toast(t("pix_amount_invalid")); return; }
+  if (typedTxid && typedTxid !== "***" && !/^[A-Za-z0-9]{1,25}$/.test(typedTxid)) { toast(t("pix_txid_invalid")); return; }
+  const autoRef = nextRef(), txid = typedTxid || autoRef;
+  const seq = (jget("peppe-chargeseq", {}) || {}).n || 1;
+  const saleCode = amount > 0 && settings.saleCode !== false ? C.saleCode(sellerName(), new Date(), seq) : "";
+  const pixInfo = saleCode ? (saleCode + ($("pixDesc").value.trim() ? " " + $("pixDesc").value.trim() : "")) : "";
+  settings.pixValidity = $("pixValid").value; saveSettings();   // o modo rápido reaproveita a última validade
+  try {
+    pixPayload = C.buildPix(key, name, city, amount, txid, pixInfo);
+    const check = C.parsePix(pixPayload);
+    if (!check || !check.crcOk) throw Error("pix self-check");
+    makeQr(pixPayload, $("pixOutput"), 256, "M", "#000000", "#ffffff");
+    $("pixPayload").textContent = pixPayload; $("pixPayload").classList.remove("hidden");
+    $("copyPix").disabled = false; $("downloadPix").disabled = false; $("pixWa").disabled = false; $("pixProof").disabled = false; $("pixProofCam").disabled = false;
+    if (!pixUsingProfile() && $("pixSave").checked) {
+      pixProfile = { key, name: C.sanitizePixText(name, 25), city: C.sanitizePixText(city, 15) };
+      jset("peppe-pixprofile", pixProfile); pixEditing = false; pixShowKey = false; renderPixProfile(); toast(t("pp_saved"));
+    } else toast(t("pix_created"));
+    // registra a cobrança na lista (precisa de valor); o QR e o botão do WhatsApp sempre funcionam
+    pixCharge = C.newCharge({ amount, desc: $("pixDesc").value, due: $("pixDue").value, phone: $("pixPhone").value, payload: pixPayload, validityHours: $("pixValid").value, ref: txid, code: saleCode });
+    pixCharge.name = C.sanitizePixText(name, 25); pixCharge.key = key;
+    try { const cl = typeof currentClient === "function" ? currentClient() : null; if (cl) pixCharge.client = cl.name; } catch {}
+    if (pixCharge.amount > 0) { pixCharge.dirty = true; charges.unshift(pixCharge); charges = charges.slice(0, C.CHARGE_CAP); saveCharges(); if (typeof auditLog === "function") auditLog("created", pixCharge, fmtMoney(pixCharge.amount)); renderCharges(); if (typeof renderClosing === "function") renderClosing(); if (typeof cloudPush === "function") cloudPush(pixCharge).then(() => renderCharges()); }
+    else toast(t("pix_need_amount"));
+    if (pixCharge.expiresAt) {   // validade exata no aviso e na voz
+      const u = fmtDateTime(pixCharge.expiresAt);
+      toast(t("pix_created") + "\n" + t("pix_valid_until", { u }), 5000); say(t("say_pix_valid_until", { u }));
+    }
+  } catch (e) { toast(String(e.message || e)); }
+};
+$("copyPix").onclick = () => copyText(pixPayload, t("pix_copied"));
+$("downloadPix").onclick = () => downloadTarget($("pixOutput"), "pix-leitor-qr-peppe.png");
+$("pixWa").onclick = () => { if (pixCharge) sendWa(pixCharge); };
+$("pixProof").onclick = () => { if (pixCharge && typeof proofPick === "function") proofPick(pixCharge, false); };
+$("pixProofCam").onclick = () => { if (pixCharge && typeof proofPick === "function") proofPick(pixCharge, true); };
+});
+
+const chargeFor = text => charges.find(c => c.payload && c.payload === String(text || "").trim());
+function chargeStatus(c) {
+  const s = C.chargeState(c);
+  const text = s.state === "received" ? t("ch_st_received") : s.state === "overdue" ? t("ch_st_overdue", { n: -s.days }) : s.state === "today" ? t("ch_st_today")
+    : s.state === "valid" ? t("ch_st_valid", { t: fmtHM(s.minutes), u: fmtDateTime(c.expiresAt) }) : s.state === "expired" ? t("ch_st_expired", { t: fmtHM(s.minutes) })
+    : s.state === "scheduled" ? t("ch_st_scheduled", { d: fmtDate(c.due), n: s.days }) : t("ch_st_pending");
+  return pill(s.state === "received" ? "ok" : s.state === "overdue" || s.state === "expired" ? "bad" : "warn", text);
+}
+function tplPicker(c) {
+  const ids = c.received ? ["thanks"] : ["remind", "proof"];
+  const sel = el("select", { class: "small", "aria-label": t("tpl_pick") }, el("option", { value: "", text: t("tpl_pick") }), ...ids.map(id => el("option", { value: id, text: t("tpl_" + id) })));
+  sel.onchange = () => { const v = sel.value; sel.value = ""; if (v) sendWa(c, v); };
+  return sel;
+}
+function renderCharges() {
+  const f = $("chFilter").value, list = charges.filter(c => f === "all" || (f === "received") === !!c.received);
+  const s = C.chargesSummary(charges);
+  $("chSummary").textContent = t("ch_sum", { p: fmtMoney(s.pending), np: s.nPending, r: fmtMoney(s.received), nr: s.nReceived, over: s.nOverdue ? t("ch_sum_over", { n: s.nOverdue }) : "" });
+  $("chList").replaceChildren();
+  if (!list.length) { $("chList").append(el("p", { class: "hint", text: t("ch_empty") })); return; }
+  list.forEach(c => {
+    const act = (txt, fn) => el("button", { class: "small", type: "button", text: txt, onclick: fn });
+    $("chList").append(el("div", { class: "batch-item charge" },
+      el("div", { class: "charge-top" }, el("b", { text: (c.client ? c.client + " · " : "") + (c.desc || t("ch_noname")) }), el("b", { text: fmtMoney(c.amount) })),
+      el("div", null, chargeStatus(c), " ", (typeof proofPill === "function" ? proofPill(c) : null), " ", el("span", { class: "hint", text: t("ch_created", { d: new Date(c.ts).toLocaleDateString(LANGTAG[lang]) }) + (c.ref ? " · " + t("ch_ref", { r: c.ref }) : "") + (c.opens ? " · " + t("ch_opened", { n: c.opens }) : "") + (c.bankPaid ? " · " + t("ch_bankpaid") : "") })),
+      el("div", { class: "actions" },
+        act(t(c.received ? "ch_unmark" : "ch_mark"), () => { c.received = !c.received; c.dirty = true; c.receivedAt = c.received ? new Date().toISOString() : ""; saveCharges(); if (typeof auditLog === "function") { if (c.received) afterReceived(c, "manual"); else auditLog("unmarked", c, ""); } renderCharges(); if (typeof renderClosing === "function") renderClosing(); if (typeof cloudPush === "function") cloudPush(c); }),
+        c.received && typeof makeReceipt === "function" ? act(t("rc_btn"), () => makeReceipt(c)) : null,
+        typeof proofPick === "function" ? act(t("pr_btn_short"), () => proofPick(c, false)) : null,
+        c.payload ? act(t("ch_wa"), () => sendWa(c)) : null,
+        tplPicker(c),
+        c.link ? act(t("ch_link_copy"), () => copyText(c.link, t("copied"))) : null,
+        c.payload ? act(t("ch_copy"), () => copyText(c.payload, t("pix_copied"))) : null,
+        act(t("ch_del"), async () => { if (!(await uiConfirm(t("ch_del_confirm"), { danger: true }))) return; if (typeof auditLog === "function") auditLog("deleted", c, fmtMoney(c.amount)); charges = charges.filter(x => x !== c); saveCharges(); if (typeof cloudDelete === "function") cloudDelete(c); renderCharges(); if (typeof renderClosing === "function") renderClosing(); }))));
+  });
+}
+PeppeGuard.step("pix#6", () => {
+$("chFilter").onchange = renderCharges;
+renderPixProfile(); renderCharges();
+});

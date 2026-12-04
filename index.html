@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<script>window.PEPPE_LITE = true;</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f1f5fb">
+<script>try{if(localStorage.getItem("peppe-theme")!=="dark")document.documentElement.classList.add("light")}catch(e){document.documentElement.classList.add("light")}</script>
+<meta name="description" content="Leitor QR - Peppe: leia e gere QR Codes, códigos de barras, boletos e Pix. Com voz que guia a leitura.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<title>Leitor QR - Peppe</title>
+<script src="vendor/html5-qrcode.min.js"></script>
+<script src="vendor/qrcode.min.js"></script>
+<script src="vendor/JsBarcode.all.min.js"></script>
+<style id="lite-css">
+.voce-seg,#syncBar,#admPanel,#admMenu,#admMenuBtn,#florFab,#florPanel,#syncGate,[data-lite="off"],#selftestBox{display:none!important}
+[data-lite="only"]{display:block!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">⌗</div>
+    <div><h1>Leitor QR - Peppe</h1><p class="sub" data-i18n="tagline"></p></div>
+  </div>
+  <div class="top-actions">
+    <select id="language" class="small" data-i18n-label="language"><option value="pt">PT-BR</option><option value="en">EN</option><option value="es">ES</option></select>
+    <button id="bellBtn" class="small hidden" type="button" data-i18n-label="bell_title">🔔<span id="bellCount" class="badge hidden"></span></button>
+    <button id="themeBtn" class="small" data-i18n="theme"></button>
+  </div>
+</header>
+<button id="florFab" class="flor-fab" type="button" aria-label="Florzinha, ajuda" aria-expanded="false" aria-controls="florPanel">🌸</button>
+<div id="florPanel" class="flor-panel hidden" role="dialog" aria-labelledby="florTitle">
+  <div class="flor-head"><b id="florTitle">🌸 Florzinha</b><span class="grow"></span><button id="florClean" class="small hidden" type="button" aria-label="Nova conversa" title="Nova conversa">🧹</button><button id="florMax" class="small hidden" type="button" aria-label="Ampliar" title="Ampliar / reduzir">⤢</button><button id="florBack" class="small hidden" type="button" aria-label="Voltar aos assuntos">←</button><button id="florClose" class="small" type="button" aria-label="Fechar">✕</button></div>
+  <input id="florQ" type="search" autocomplete="off" placeholder="Como faço…? (vender, estoque, estorno)" aria-label="Pergunte à florzinha">
+  <div id="florBody" class="flor-body"></div>
+  <p class="hint">Ela roda no aparelho. Só sai algo quando você pede: o código de barras ou nome na consulta de produto, ou o texto que você mesmo confirma no WhatsApp.</p>
+</div>
+<div id="admPanel" class="adm hidden" role="dialog" aria-modal="true" aria-labelledby="admTitle"><div class="adm-in">
+  <div class="adm-head"><h2 id="admTitle" data-i18n="ad_title"></h2><span id="admLive" class="hint"></span><span class="grow"></span>
+    <select id="admPeriod" aria-label="Período"><option value="day" data-i18n="cx_day"></option><option value="all" data-i18n="lj_all"></option></select>
+    <button id="admCsv" class="small" type="button" data-i18n="lj_csv"></button><button id="admMenuBtn" class="small" type="button" aria-label="Mais opções" aria-haspopup="true" aria-expanded="false">⋮</button><button id="admClose" class="small" type="button" aria-label="Fechar">✕</button></div>
+  <div id="admMenu" class="adm-menu hidden" role="menu"><p class="hint">Endereço para o celular: <b class="net-atual">automático</b></p><button type="button" class="small" role="menuitem" id="admMNet">📡 Escolher a rede…</button><div id="admMNetBox" class="hidden"></div><button type="button" class="small" role="menuitem" id="admMApp">🔗 Abrir o app pelo servidor</button><button type="button" class="small" role="menuitem" id="admMNota">🧾 Ler nota fiscal</button><button type="button" class="small" role="menuitem" id="admMEst">🖥️ Abrir a Estação (PC ↔ celular)</button><button type="button" class="small" role="menuitem" id="admMCopy">📋 Copiar endereço para o celular</button></div>
+  <div id="admCards" class="stats"></div>
+  <div id="admConfBox" class="hidden"><h3>⚠ Conflitos: duas pessoas mudaram o mesmo registro</h3><p class="hint">Continua valendo o que chegou primeiro ao servidor. Escolha qual fica.</p><div id="admConf" class="loja-list"></div></div>
+  <h3 data-i18n="ad_alerts"></h3><div id="admAlerts"></div>
+  <h3 data-i18n="ad_conf"></h3><p class="hint" data-i18n="ad_conf_hint"></p>
+  <div class="actions"><button id="admMachineBtn" type="button" data-i18n="cf_machine"></button><button id="admStmtBtn" type="button" data-i18n="cf_stmt"></button></div>
+  <input id="admMachineFile" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" class="hidden"><input id="admStmtFile" type="file" accept=".csv,.ofx,.txt,text/csv,text/plain" class="hidden">
+  <p id="admCfFiles" class="hint"></p><div id="admMap" class="loja-list"></div><div id="admCf" role="status" aria-live="polite"></div>
+  <h3 data-i18n="ad_sectors"></h3><div id="admSectors" class="loja-list"></div><div id="admChartSec" class="loja-chart"></div>
+  <h3>📊 Resultado por setor <span class="hint">(gerencial)</span></h3><div id="admDre"></div>
+  <h3 data-i18n="lj_by_method"></h3><div id="admChartMethod" class="loja-chart"></div>
+  <h3 data-i18n="lj_by_product"></h3><div id="admTop" class="loja-chart"></div>
+  <h3 data-i18n="ad_feed"></h3><div id="admFeed" class="loja-list"></div>
+  <h3 data-i18n="ad_users"></h3><div id="admUsers" class="loja-list"></div>
+  <h3 data-i18n="bk_title"></h3><p class="hint" data-i18n="bk_hint"></p>
+  <div id="bkStatus" role="status" aria-live="polite"></div>
+  <div class="actions"><button id="bkNow" type="button" data-i18n="bk_now"></button><button id="bkRefresh" type="button" data-i18n="bk_refresh"></button></div>
+  <div id="bkList" class="loja-list"></div>
+  <p class="hint" data-i18n="ad_limit"></p>
+</div></div>
+<div id="conflPanel" class="card hidden" role="region" aria-label="Conflitos" aria-live="polite" style="margin:8px 0;padding:10px"></div>
+<div id="syncBar" class="sync-bar hidden" role="status"><span id="syncStatus"></span><button id="pcSendBtn" class="small" type="button" aria-pressed="false" title="Manda cada leitura do celular para a página do PC">📤 Enviar ao PC: não</button><a id="pcOpen" class="small btn-link" href="/estacao.html" target="_blank" rel="noopener" title="Abrir a página do PC (leituras do celular)">💻 Página do PC</a><button id="prazosBtn" class="small warn hidden" type="button" title="Contas atrasadas, vencendo logo ou caixa previsto negativo">💰 prazos</button><button id="conflBtn" class="small warn hidden" type="button" title="Duas pessoas mudaram o mesmo registro. O administrador decide.">⚠ conflito</button><button id="admOpen" class="small hidden" type="button" data-i18n="ad_open"></button><button id="syncLogout" class="small" type="button" data-i18n="sy_logout"></button></div>
+<div id="syncGate" class="sync-gate hidden" role="dialog" aria-modal="true" aria-labelledby="syGateTitle">
+  <div class="sync-card">
+    <h2 id="syGateTitle"></h2><p id="syGateHint" class="hint"></p>
+    <div id="syGateUserRow" class="field"><label for="syGateUser" data-i18n="sy_user"></label><input id="syGateUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"></div>
+    <div class="field"><label id="syGatePassLabel" for="syGatePass"></label><input id="syGatePass" type="password" autocomplete="current-password" maxlength="200"></div>
+    <div id="syGatePass2Row" class="field hidden"><label for="syGatePass2" data-i18n="sy_pass2"></label><input id="syGatePass2" type="password" autocomplete="new-password" maxlength="200"></div>
+    <div id="syGateLive" class="gate-live" role="status" aria-live="polite"></div>
+    <p id="syGateMsg" class="warn" role="alert"></p>
+    <button id="syGateGo" class="primary" type="button"></button>
+  </div>
+</div>
+
+<nav class="tabs" role="tablist">
+  <button class="tab" data-page="read" aria-selected="true" data-i18n="tab_read"></button>
+  <button class="tab" data-page="voce" aria-selected="false" data-i18n="tab_voce"></button>
+  <button class="tab" data-page="generate" aria-selected="false" data-i18n="tab_generate"></button>
+  <button class="tab" data-page="pix" aria-selected="false" data-i18n="tab_pix"></button>
+  <button class="tab" data-page="stats" aria-selected="false" data-i18n="tab_stats"></button>
+  <button class="tab" data-page="batch" aria-selected="false" data-i18n="tab_batch"></button>
+  <button class="tab" data-page="library" aria-selected="false" data-i18n="tab_library"></button>
+  <button class="tab" data-page="settings" aria-selected="false" data-i18n="tab_settings"></button>
+</nav>
+
+<!-- ===== LER ===== -->
+<div id="demoBar" class="demo-bar hidden" role="status"><span data-i18n="demo_bar"></span> <button id="demoOff" class="small" type="button" data-i18n="demo_off"></button></div>
+<section id="page-read" class="page"><div id="onboard" class="onboard hidden" role="region" aria-labelledby="obTitle">
+  <h2 id="obTitle" data-i18n="ob_title"></h2>
+  <p class="hint" data-i18n="ob_desc"></p>
+  <div class="ob-grid">
+    <button class="ob-btn" data-profile="read" type="button"><b data-i18n="ob_read"></b><span data-i18n="ob_read_d"></span></button>
+    <button class="ob-btn" data-profile="pix" type="button"><b data-i18n="ob_pix"></b><span data-i18n="ob_pix_d"></span></button>
+    <button class="ob-btn" data-profile="stock" type="button"><b data-i18n="ob_stock"></b><span data-i18n="ob_stock_d"></span></button>
+    <button class="ob-btn" data-profile="all" type="button"><b data-i18n="ob_all"></b><span data-i18n="ob_all_d"></span></button>
+  </div>
+  <button id="obSkip" class="small" type="button" data-i18n="ob_skip"></button>
+</div><div class="layout">
+  <div class="panel">
+    <h2 data-i18n="readerTitle"></h2>
+    <div id="moreHint" class="more-hint hidden"><span data-i18n="more_hint"></span> <button id="moreBtn" class="small" type="button" data-i18n="more_btn"></button></div>
+    <div class="tabs">
+      <button id="cameraTab" class="tab" aria-selected="true" data-i18n="camTab"></button>
+      <button id="imageTab" class="tab" aria-selected="false" data-i18n="imgTab"></button>
+    </div>
+
+    <div id="cameraMode">
+      <div class="scan-opts">
+        <select id="scanMode" data-i18n-label="mode_label">
+          <option value="all" data-i18n="mode_all"></option>
+          <option value="qr" data-i18n="mode_qr"></option>
+          <option value="barcode" data-i18n="mode_bar"></option>
+        </select>
+        <label class="check" id="batchToggleWrap"><input type="checkbox" id="batchToggle"><b data-i18n="batch_mode"></b></label>
+        <label class="check"><input type="checkbox" id="continuousToggle"><span data-i18n="continuous"></span></label>
+        <button id="voiceBtn" class="small" aria-pressed="true"></button>
+      </div>
+      <div class="cam-wrap" id="camWrap"><div id="reader"></div><canvas id="guide" class="guide" aria-hidden="true"></canvas><div id="dirHint" class="dir-hint" aria-hidden="true"></div></div>
+      <p id="cameraStatus" class="status" aria-live="polite"></p>
+      <div id="batchBar" class="batch-bar hidden"><div class="bb-text"><b id="batchBarCount"></b><div id="batchBarLast" class="hint"></div></div><button id="batchFinish" class="small primary" data-i18n="batch_finish"></button><button id="batchOpen" class="small" data-i18n="batch_open"></button></div>
+      <div id="zoomWrap" class="zoom hidden"><span data-i18n="zoom"></span><input type="range" id="zoomRange" min="1" max="4" step="0.1" value="1" aria-label="Zoom"></div>
+      <div class="actions" id="camActions">
+        <button class="primary" id="startBtn" data-i18n="startBtn"></button>
+        <button id="stopBtn" disabled data-i18n="stopBtn"></button>
+        <button id="torchBtn" disabled data-i18n="torch"></button>
+        <button id="switchBtn" class="hidden" data-i18n="switchCam"></button>
+      </div>
+    </div>
+
+    <div id="imageMode" class="hidden">
+      <div class="empty" id="dropZone">
+        <div style="font-size:34px" aria-hidden="true">▧</div>
+        <b data-i18n="img_title"></b>
+        <p class="muted" data-i18n="img_desc"></p>
+        <label class="file-label primary" for="imageInput" data-i18n="img_choose"></label>
+        <input id="imageInput" type="file" accept="image/*">
+        <p class="hint" data-i18n="img_hint"></p>
+      </div>
+      <div class="actions"><button id="pasteBtn" data-i18n="paste_btn"></button></div>
+      <p id="fileStatus" class="status" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <div class="panel" id="resultPanel">
+    <h2 data-i18n="resultTitle"></h2>
+    <div class="empty" id="empty" data-i18n="empty_result"></div>
+    <div class="result" id="result">
+      <div id="autoBar" class="auto-bar hidden"><span id="autoTxt"></span><button id="autoCancel" data-i18n="cancel"></button></div>
+      <div id="verdict" class="verdict hidden" role="alert"></div>
+      <div class="actions" style="margin:0 0 8px"><button id="readAgainBtn" class="primary small" type="button">📷 Ler outro</button></div>
+      <span class="type" id="resultType"></span>
+      <pre class="payload" id="resultText"></pre>
+      <div id="editBox" class="hidden"><textarea id="editText" data-i18n-label="edit_label" rows="4"></textarea><div class="actions"><button class="primary" id="editApply" data-i18n="edit_apply"></button><button id="editCancel" data-i18n="edit_cancel"></button></div></div>
+      <div id="infoBox"></div>
+      <div id="productInfo"></div>
+      <div class="actions">
+        <button class="primary" id="copyBtn" data-i18n="copy"></button>
+        <button id="saveCodeBtn"></button>
+        <button id="openBtn" disabled data-i18n="open"></button>
+        <button id="searchBtn" data-i18n="search"></button>
+        <button id="shareBtn" data-i18n="share"></button>
+        <button id="editBtn" data-i18n="edit_btn"></button>
+        <button id="toGenBtn" data-i18n="to_gen_btn"></button>
+        <button id="lookupBtn" class="hidden"></button>
+        <span id="extraActions" style="display:contents"></span>
+      </div>
+      <p class="hint" id="openHint"></p>
+      <div id="contaQuick" class="card hidden" style="margin:8px 0;padding:10px"></div>
+    </div>
+    <div class="history">
+      <div class="history-head"><h2 style="margin:0" data-i18n="history"></h2><button class="small" id="clearHistory" data-i18n="clear"></button></div>
+      <div id="historyList" class="history-list"></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ===== GERAR ===== -->
+<section id="page-voce" class="page hidden"><div class="panel">
+  <div class="history-head"><h2 style="margin:0" data-i18n="voce_title"></h2>
+    <div class="voce-seg" role="tablist" aria-label="Modo Você">
+      <button type="button" data-vtab="quick" aria-selected="true" data-i18n="lj_t_quick"></button><button type="button" data-vtab="sell" aria-selected="false" data-i18n="lj_t_sell"></button><button type="button" data-vtab="prod" aria-selected="false" data-i18n="lj_t_prod"></button><button type="button" data-vtab="stock" aria-selected="false" data-i18n="lj_t_stock"></button><button type="button" data-vtab="sum" aria-selected="false" data-i18n="lj_t_sum"></button><button type="button" data-vtab="conf" aria-selected="false" data-i18n="lj_t_conf"></button><button type="button" data-vtab="contas" aria-selected="false">💰 Contas</button><button type="button" data-vtab="dre" aria-selected="false">📊 Resultado</button>
+    </div></div>
+  <p class="hint" id="voceBiz"></p>
+  <div id="voceQuick">
+  <div class="actions"><button id="voceEditBtn" class="small" type="button"></button></div>
+  <p class="hint" data-i18n="voce_hint"></p>
+  <div id="voceNeedPix" class="warn hidden" data-i18n="voce_need_pix"></div>
+  <p id="voceEmpty" class="hint hidden" data-i18n="voce_empty"></p>
+  <div class="voce-mode" id="voceModeSeg" role="group" aria-label="Como cobrar"><button type="button" id="voceModeDirect" aria-pressed="true">⚡ Direto</button><button type="button" id="voceModeCart" aria-pressed="false">🛒 Somar vários</button></div>
+  <p class="hint" id="voceModeHint"></p>
+  <div id="voceGrid" class="voce-grid"></div>
+  <div id="voceMulti" class="row hidden" style="gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center"></div>
+  <div id="voceCartBox" class="voce-cart hidden"></div>
+  <div id="voceFreeBox" class="field-row hidden"><div class="field"><label for="voceFreeAmount" data-i18n="pix_amount_label"></label><input id="voceFreeAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div><button id="voceFreeGo" class="primary" type="button" data-i18n="voce_gen"></button></div>
+  <div id="voceForm" class="hidden">
+    <div class="field-row"><div class="field"><label for="voceLabel" data-i18n="voce_label"></label><input id="voceLabel" type="text" maxlength="24" autocomplete="off"></div>
+    <div class="field"><label for="voceAmount" data-i18n="voce_amount"></label><input id="voceAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div></div>
+    <button id="voceAddBtn" type="button" data-i18n="voce_add"></button>
+  </div>
+  <label class="check"><input type="checkbox" id="voceStart"><span data-i18n="voce_start"></span></label>
+
+  </div>
+  <div id="lojaSell" class="hidden">
+    <div id="lojaNeedProd" class="warn hidden" data-i18n="lj_need_prod"></div>
+    <div class="field"><label for="ljSearch" data-i18n="lj_search"></label>
+      <div class="sbar"><span class="sbar-ico" aria-hidden="true">🔎</span><input id="ljSearch" type="search" autocomplete="off" enterkeyhint="search" data-i18n-ph="lj_search_ph"><button id="ljSearchClear" class="sbar-x hidden" type="button" aria-label="✕">✕</button></div>
+      <div id="ljSearchInfo" class="hint" role="status" aria-live="polite"></div></div>
+    <div id="lojaGroups" class="tabs" role="tablist"></div>
+    <div id="lojaGrid" class="voce-grid"></div>
+    <h3 data-i18n="lj_cart"></h3>
+    <div id="lojaCart" class="loja-cart"></div>
+    <div class="field-row"><div class="field"><label for="lojaMethod" data-i18n="lj_method"></label><select id="lojaMethod"><option value="pix" data-i18n="lj_m_pix"></option><option value="dinheiro" data-i18n="lj_m_cash"></option><option value="cartao" data-i18n="lj_m_card"></option></select></div>
+    <div class="loja-total"><span data-i18n="lj_total"></span> <b id="lojaTotal"></b></div></div>
+    <div class="actions"><button id="lojaFinish" class="primary" type="button" data-i18n="lj_finish"></button><button id="lojaClear" type="button" data-i18n="lj_clear"></button></div>
+  </div>
+  <div id="lojaProd" class="hidden">
+    <div class="field-row"><div class="field"><label for="ljName" data-i18n="lj_p_name"></label><input id="ljName" type="text" maxlength="40" autocomplete="off"></div>
+    <div class="field"><label for="ljPrice" data-i18n="lj_p_price"></label><input id="ljPrice" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div>
+    <div class="field"><label for="ljCost">Custo (quanto você paga por unidade)</label><input id="ljCost" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div></div>
+    <div class="field-row"><div class="field"><label for="ljGroup" data-i18n="lj_p_group"></label><input id="ljGroup" type="text" maxlength="24" list="ljGroupList" autocomplete="off"><datalist id="ljGroupList"></datalist></div>
+    <div class="field"><label for="ljQty0" data-i18n="lj_p_qty0"></label><input id="ljQty0" type="number" min="0" step="1" value="0"></div>
+    <div class="field"><label for="ljMin" data-i18n="lj_p_min"></label><input id="ljMin" type="number" min="0" step="1" value="0"></div></div>
+    <div class="field-row"><div class="field"><label for="ljCode" data-i18n="lj_p_code"></label><input id="ljCode" type="text" inputmode="numeric" maxlength="24" autocomplete="off"></div>
+    <div class="field"><label for="ljAlias" data-i18n="lj_p_alias"></label><input id="ljAlias" type="text" maxlength="60" autocomplete="off"></div></div>
+    <div class="field-row"><div class="field"><label for="ljIcon" data-i18n="lj_p_icon"></label><input id="ljIcon" type="text" maxlength="4" autocomplete="off" placeholder="🍺"></div>
+    <div class="field"><label for="ljImgFile" data-i18n="lj_p_photo"></label><div class="actions"><label class="btn-like" for="ljImgFile">📷</label><input id="ljImgFile" type="file" accept="image/*" class="hidden"><span id="ljImgPrev"></span><button id="ljImgClear" class="small hidden" type="button" aria-label="✕">✕</button></div></div></div>
+    <p class="hint" data-i18n="lj_p_photo_hint"></p>
+    <label class="check"><input type="checkbox" id="ljQuick"><span data-i18n="lj_p_quick"></span></label>
+    <button id="ljAdd" class="primary" type="button" data-i18n="lj_p_add"></button>
+    <div id="lojaGroupPause" class="loja-row" style="flex-wrap:wrap"></div>
+    <div id="lojaProdList" class="loja-list"></div>
+  </div>
+  <div id="lojaStock" class="hidden"><p class="hint" data-i18n="lj_stock_hint"></p><div class="field"><label for="ljStockSearch" data-i18n="lj_search"></label><div class="sbar"><span class="sbar-ico" aria-hidden="true">🔎</span><input id="ljStockSearch" type="search" autocomplete="off" data-i18n-ph="lj_stock_search_ph"></div></div><div class="nfe-box"><div class="actions"><label class="btn-like nfe-btn" for="nfeFile">📄 Lançar nota fiscal (XML)</label><input id="nfeFile" type="file" accept=".xml,text/xml,application/xml" class="hidden"></div>
+    <p class="hint">Use o XML que o fornecedor manda (e-mail ou WhatsApp). O arquivo é lido só neste aparelho: confere a nota, liga aos seus produtos e dá a entrada.</p><div id="nfePanel"></div></div><div id="lojaStockList" class="loja-list"></div></div>
+  <div id="lojaContas" class="hidden"><div id="contasBox"></div></div>
+  <div id="lojaDre" class="hidden"><div id="dreBox"></div></div>
+  <div id="lojaConf" class="hidden">
+    <p class="hint" data-i18n="cf_hint"></p>
+    <div class="field-row"><div class="field"><label for="cfPeriod" data-i18n="lj_period"></label><select id="cfPeriod"><option value="day" data-i18n="cx_day"></option><option value="all" data-i18n="lj_all"></option></select></div>
+    <div class="field"><label for="cfCash" data-i18n="cf_cash"></label><input id="cfCash" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div></div>
+    <div class="actions"><button id="cfMachineBtn" type="button" data-i18n="cf_machine"></button><button id="cfStmtBtn" type="button" data-i18n="cf_stmt"></button></div>
+    <input id="cfMachineFile" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" class="hidden"><input id="cfStmtFile" type="file" accept=".csv,.ofx,.txt,text/csv,text/plain" class="hidden">
+    <p id="cfFiles" class="hint"></p>
+    <div id="cfResult" role="status" aria-live="polite"></div>
+    <div id="cfTerm"></div>
+    <p class="hint" data-i18n="cf_limit"></p>
+  </div>
+  <div id="lojaSum" class="hidden">
+    <div class="field-row"><div class="field"><label for="ljPeriod" data-i18n="lj_period"></label><select id="ljPeriod"><option value="day" data-i18n="cx_day"></option><option value="all" data-i18n="lj_all"></option></select></div></div>
+    <div id="ljCards" class="stats"></div>
+    <h3 data-i18n="lj_by_product"></h3><div id="ljChartProd" class="loja-chart"></div>
+    <h3 data-i18n="lj_by_method"></h3><div id="ljChartMethod" class="loja-chart"></div>
+    <div id="ljLow"></div>
+    <h3 data-i18n="lj_recent"></h3><div id="ljRecent" class="loja-list"></div>
+    <div class="actions"><button id="ljCsv" type="button" data-i18n="lj_csv"></button></div>
+  </div>
+</div></section>
+<section id="page-generate" class="page hidden"><div class="layout">
+  <div class="panel">
+    <h2 data-i18n="gen_title"></h2>
+    <div class="field"><label for="genType" data-i18n="gen_type"></label>
+      <select id="genType">
+        <option value="qr" data-i18n="gen_type_qr"></option>
+        <option value="CODE128">Code 128</option>
+        <option value="EAN13">EAN-13</option>
+        <option value="EAN8">EAN-8</option>
+        <option value="UPC">UPC-A</option>
+        <option value="CODE39">Code 39</option>
+        <option value="ITF">ITF (2 de 5)</option>
+      </select>
+    </div>
+    <div class="field"><label for="qrText" data-i18n="gen_content"></label><textarea id="qrText" data-i18n-ph="gen_content_ph"></textarea><span class="hint hidden" id="bcHint"></span></div>
+
+    <div id="qrOpts">
+      <div class="field-row">
+        <div class="field"><label for="qrSize" data-i18n="size"></label><select id="qrSize"><option value="180">180 px</option><option value="256" selected>256 px</option><option value="360">360 px</option><option value="512">512 px</option></select></div>
+        <div class="field"><label for="qrLevel" data-i18n="ecc"></label><select id="qrLevel"><option value="L" data-i18n="ecc_L"></option><option value="M" selected data-i18n="ecc_M"></option><option value="Q" data-i18n="ecc_Q"></option><option value="H" data-i18n="ecc_H"></option></select></div>
+      </div>
+    </div>
+    <div id="bcOpts" class="field-row hidden">
+      <div class="field"><label for="bcWidth" data-i18n="bc_width"></label><select id="bcWidth"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option><option value="4">4×</option></select></div>
+      <div class="field"><label for="bcHeight" data-i18n="bc_height"></label><select id="bcHeight"><option value="60">60</option><option value="100" selected>100</option><option value="140">140</option><option value="200">200</option></select></div>
+    </div>
+    <label class="check hidden" id="bcTextWrap"><input type="checkbox" id="bcText" checked><span data-i18n="bc_text"></span></label>
+
+    <div class="color-row">
+      <div class="field"><label for="qrDark" data-i18n="color_dark"></label><input type="color" id="qrDark" value="#111827"></div>
+      <div class="field"><label for="qrLight" data-i18n="color_light"></label><input type="color" id="qrLight" value="#ffffff"></div>
+    </div>
+    <div class="field" id="logoField"><label for="logoInput" data-i18n="logo_label"></label><label class="file-label" for="logoInput" data-i18n="logo_choose"></label><input id="logoInput" type="file" accept="image/*"><span class="hint" id="logoName"></span></div>
+    <button id="makeQr" class="primary" data-i18n="make"></button>
+    <p class="hint" data-i18n="gen_hint"></p>
+  </div>
+  <div class="panel">
+    <h2 data-i18n="preview_title"></h2>
+    <div id="qrOutput" class="qr-preview"><span style="color:#526078" data-i18n="preview_empty"></span></div>
+    <div class="actions"><button id="downloadQr" disabled data-i18n="download"></button><button id="copyQr" disabled data-i18n="copy_img"></button></div>
+  </div>
+</div></section>
+
+<!-- ===== PIX ===== -->
+<section id="page-pix" class="page hidden"><div class="layout">
+  <div class="panel">
+    <h2 data-i18n="pix_title"></h2>
+    <p class="hint" data-i18n="pix_intro"></p>
+    <div id="pixProfile" class="pix-profile hidden">
+      <b data-i18n="pp_title"></b>
+      <div class="pp-line"><span id="ppName"></span></div>
+      <div class="pp-line"><span data-i18n="pix_key_label_short"></span>: <span id="ppKind"></span> <code id="ppKey"></code>
+        <button id="ppEye" class="small" aria-pressed="false" type="button"></button></div>
+      <div class="actions"><button id="ppEdit" class="small" type="button" data-i18n="pp_edit"></button><button id="ppDelete" class="small" type="button" data-i18n="pp_delete"></button></div>
+    </div>
+    <div id="pixFields">
+      <div class="field"><label for="pixKeyType" data-i18n="kt_label"></label><select id="pixKeyType"><option value="auto" data-i18n="kt_auto"></option><option value="cpf" data-i18n="kt_cpf"></option><option value="cnpj" data-i18n="kt_cnpj"></option><option value="phone" data-i18n="kt_phone"></option><option value="email" data-i18n="kt_email"></option><option value="evp" data-i18n="kt_evp"></option></select></div>
+      <div class="field"><label for="pixKey" data-i18n="pix_key_label"></label><input id="pixKey" type="text" autocomplete="off" data-i18n-ph="pix_key_ph"><span class="hint" id="pixKeyHint"></span></div>
+      <div class="field-row">
+        <div class="field"><label for="pixName" data-i18n="pix_name_label"></label><input id="pixName" type="text" maxlength="25" placeholder="NOME"></div>
+        <div class="field"><label for="pixCity" data-i18n="pix_city_label"></label><input id="pixCity" type="text" maxlength="15" placeholder="SAO PAULO"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="pixSave" checked><span data-i18n="pp_save"></span></label>
+    </div>
+    <div class="field"><label for="pixAmount" data-i18n="pix_amount_label"></label><input id="pixAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div>
+    <div class="field"><label for="pixClient" data-i18n="cl_label"></label><select id="pixClient"></select></div>
+    <div id="pixNewClient" class="field-row hidden">
+      <div class="field"><label for="pixClientName" data-i18n="cl_name"></label><input id="pixClientName" type="text" maxlength="40" autocomplete="off"></div>
+      <div class="field"><label for="pixClientPhone" data-i18n="pix_phone_label"></label><input id="pixClientPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="(11) 99999-0000"></div>
+      <div class="field"><label for="pixClientCpf" data-i18n="cl_cpf"></label><input id="pixClientCpf" type="text" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00"><span class="hint" id="pixClientCpfHint"></span></div>
+      <button id="clientSave" class="small" type="button" data-i18n="cl_save"></button>
+    </div>
+    <div id="pixItems" class="chips" aria-label="items"></div>
+    <button id="pixQuickBtn" class="small hidden" type="button" aria-pressed="true"></button>
+    <div id="pixMore">
+      <div class="field"><label for="pixDesc" data-i18n="pix_desc_label"></label><input id="pixDesc" type="text" maxlength="60" data-i18n-ph="pix_desc_ph"></div>
+      <button id="itemSave" class="small" type="button" data-i18n="it_save"></button>
+    <div class="field-row">
+      <div class="field"><label for="pixDue" data-i18n="pix_due_label"></label><input id="pixDue" type="date"></div>
+      <div class="field"><label for="pixValid" data-i18n="pix_valid_label"></label><select id="pixValid"><option value="" data-i18n="pix_valid_none"></option><option value="6">6 h</option><option value="12">12 h</option><option value="24">24 h</option></select></div>
+    </div>
+    <div class="field"><label for="pixPhone" data-i18n="pix_phone_label"></label><input id="pixPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="(11) 99999-0000"></div>
+    <p class="hint" data-i18n="pix_due_hint"></p>
+    <details class="pix-adv"><summary data-i18n="pix_adv"></summary>
+      <div class="field"><label for="pixTxid" data-i18n="pix_txid_label"></label><input id="pixTxid" type="text" maxlength="25" autocomplete="off" data-i18n-ph="pix_txid_ph"></div>
+    </details>
+    </div>
+    <button id="makePix" class="primary" data-i18n="pix_make"></button>
+    <p class="hint" data-i18n="pix_confirm_hint"></p>
+  </div>
+  <div class="panel">
+    <h2 data-i18n="pix_out_title"></h2>
+    <div id="pixOutput" class="qr-preview"><span style="color:#526078" data-i18n="pix_out_empty"></span></div>
+    <div class="actions"><button id="copyPix" disabled data-i18n="pix_copy"></button><button id="downloadPix" disabled data-i18n="pix_download"></button><button id="pixWa" disabled data-i18n="pix_wa"></button><button id="pixProof" disabled type="button" data-i18n="pr_btn_short"></button><button id="pixProofCam" disabled type="button" data-i18n="pr_cam_short"></button></div>
+    <pre id="pixPayload" class="payload hidden" style="margin-top:12px"></pre>
+  </div>
+  <div class="panel" style="grid-column:1/-1">
+    <div class="history-head"><h2 style="margin:0" data-i18n="ch_title"></h2>
+      <select id="chFilter" class="small" data-i18n-label="ch_title"><option value="all" data-i18n="ch_f_all"></option><option value="pending" data-i18n="ch_f_pending"></option><option value="received" data-i18n="ch_f_received"></option></select></div>
+    <div class="actions"><button id="proofBtn" class="small" type="button" data-i18n="pr_btn"></button><button id="proofCamBtn" class="small" type="button" data-i18n="pr_cam_btn"></button><button id="stmtBtn" class="small" type="button" data-i18n="st_btn"></button><button id="stmtSampleBtn" class="small hidden" type="button" data-i18n="st_sample"></button></div>
+    <input id="stmtFile" type="file" accept=".csv,.ofx,.txt,text/csv,text/plain" class="hidden" tabindex="-1" aria-hidden="true">
+    <input id="proofFile" type="file" accept="application/pdf,image/*" class="hidden" tabindex="-1" aria-hidden="true">
+    <input id="proofCam" type="file" accept="image/*" capture="environment" class="hidden" tabindex="-1" aria-hidden="true">
+    <p id="chSummary" class="hint" aria-live="polite"></p>
+    <div id="chList" class="batch-list"></div>
+    <p class="hint" data-i18n="ch_note"></p>
+    <details class="pix-adv" id="proofBox"><summary id="proofSummary" data-i18n="pr_box"></summary>
+      <p class="hint" data-i18n="pr_box_hint"></p>
+      <div class="field"><label for="proofSearch" data-i18n="pr_search"></label><input id="proofSearch" type="search" autocomplete="off"></div>
+      <div id="proofList"></div>
+    </details>
+    <details class="pix-adv" id="auditBox"><summary id="auditSummary" data-i18n="au_title"></summary>
+      <p class="hint" data-i18n="au_hint"></p>
+      <div class="actions"><button id="auditVerify" class="small" type="button" data-i18n="au_verify"></button><button id="auditExport" class="small" type="button" data-i18n="au_export"></button></div>
+      <p id="auditResult" class="hint" role="status"></p>
+      <div id="auditList"></div>
+    </details>
+    <details class="pix-adv" id="recBox"><summary id="recSummary" data-i18n="rec_title"></summary>
+      <p class="hint" data-i18n="rec_hint"></p>
+      <div class="field-row"><div class="field"><label for="recDay" data-i18n="rec_day"></label><input id="recDay" type="number" min="1" max="28" inputmode="numeric" value="10"></div><button id="recSave" class="small" type="button" data-i18n="rec_save"></button></div>
+      <div id="recList"></div>
+    </details>
+    <details class="pix-adv"><summary data-i18n="sv_title"></summary>
+      <div id="savedList"></div>
+    </details>
+    <details class="pix-adv"><summary data-i18n="tpl_title"></summary>
+      <p class="hint" data-i18n="tpl_vars"></p>
+      <div id="tplEditor"></div>
+      <button id="tplReset" class="small" type="button" data-i18n="tpl_reset"></button>
+    </details>
+  </div>
+  <div class="panel" id="closingPanel" style="grid-column:1/-1">
+    <div class="history-head"><h2 style="margin:0" data-i18n="cx_title"></h2>
+      <select id="clPeriod" class="small" data-i18n-label="cx_title"><option value="day" data-i18n="cx_day"></option><option value="week" data-i18n="cx_week"></option><option value="month" data-i18n="cx_month"></option></select></div>
+    <div id="clStats" class="stats batch-stats"></div>
+    <div id="clClients" class="batch-list"></div>
+    <div class="actions"><button id="clCopy" type="button" data-i18n="cx_copy"></button><button id="clCsv" type="button" data-i18n="cx_csv"></button><button id="clPdf" type="button" data-i18n="cx_pdf"></button></div>
+  </div>
+</div></section>
+
+<!-- ===== LOTE ===== -->
+<section id="page-batch" class="page hidden"><div class="panel">
+  <div class="history-head"><h2 style="margin:0" data-i18n="batch_title"></h2></div>
+  <p class="hint" data-i18n="batch_hint"></p>
+  <div class="field-row">
+    <div class="field"><label for="batchName" data-i18n="batch_name"></label><input id="batchName" type="text" maxlength="60" data-i18n-ph="batch_name_ph"></div>
+    <div class="field"><label for="batchFilter" data-i18n="batch_filter"></label><select id="batchFilter"><option value="all" data-i18n="f_all"></option><option value="alerts" data-i18n="f_alerts"></option><option value="pay" data-i18n="f_pay"></option><option value="products" data-i18n="f_products"></option></select></div>
+  </div>
+  <div id="batchStats" class="stats batch-stats"></div>
+  <div id="batchWarnings"></div>
+  <details id="invBox" class="inv">
+    <summary data-i18n="inv_title"></summary>
+    <p class="hint" data-i18n="inv_hint"></p>
+    <div class="field"><label for="invText" data-i18n="inv_paste"></label><textarea id="invText" rows="5" spellcheck="false" placeholder="7891000100103;10;Leite integral 1L&#10;SKU-778;2;Parafuso sextavado"></textarea></div>
+    <div class="actions">
+      <button class="primary" id="invApply" data-i18n="inv_apply"></button>
+      <label class="file-label" for="invFile" data-i18n="inv_import"></label><input id="invFile" type="file" accept=".csv,.txt,text/csv,text/plain">
+      <button id="invTemplate" data-i18n="inv_template"></button>
+      <button id="invClear" class="danger" data-i18n="inv_clear"></button>
+    </div>
+    <p id="invStatus" class="hint" aria-live="polite"></p>
+    <div id="invStats" class="stats batch-stats"></div>
+    <label class="check" style="margin-top:10px"><input type="checkbox" id="invShowOk"><span data-i18n="inv_show_ok"></span></label>
+    <div id="invList" class="history-list"></div>
+    <div class="actions"><button id="invCsv" data-i18n="inv_csv"></button></div>
+  </details>
+  <div class="actions">
+    <button class="primary" id="batchPdf" data-i18n="batch_pdf"></button>
+    <button id="batchPdfShare" class="hidden" data-i18n="batch_pdf_share"></button>
+    <button id="batchFinish2" class="primary" data-i18n="batch_finish"></button>
+    <button id="batchContinue" data-i18n="batch_continue"></button>
+    <button id="batchCsv" data-i18n="batch_csv"></button>
+    <button id="batchJson" data-i18n="batch_json"></button>
+    <button id="batchCopy" data-i18n="batch_copy"></button>
+    <button id="batchShare" data-i18n="batch_share"></button>
+    <button id="batchSave" data-i18n="batch_save"></button>
+    <button id="batchClear" class="danger" data-i18n="batch_clear"></button>
+  </div>
+  <div class="field"><label for="batchSearch" data-i18n="batch_search"></label><input id="batchSearch" type="text"></div>
+  <div id="batchList" class="history-list"></div>
+</div></section>
+
+<!-- ===== BIBLIOTECA ===== -->
+<section id="page-library" class="page hidden"><div class="panel">
+  <div class="history-head">
+    <h2 style="margin:0" data-i18n="lib_title"></h2>
+    <div class="actions" style="margin:0">
+      <button class="small" id="libExport" data-i18n="lib_export"></button>
+      <label class="file-label small" for="libImport" data-i18n="lib_import"></label><input id="libImport" type="file" accept="application/json,.json">
+      <button class="small" id="clearLibrary" data-i18n="lib_clear"></button>
+    </div>
+  </div>
+  <p class="hint" data-i18n="lib_hint"></p>
+  <div class="field"><label for="librarySearch" data-i18n="lib_search"></label><input id="librarySearch" type="text" data-i18n-ph="lib_search_ph"></div>
+  <div id="libraryList" class="history-list"></div>
+</div></section>
+
+<!-- ===== ESTATÍSTICAS ===== -->
+<section id="page-stats" class="page hidden"><div class="panel">
+  <div class="history-head"><h2 style="margin:0" data-i18n="stats_title"></h2><button id="exportCsv" class="primary" data-i18n="export_csv"></button></div>
+  <p class="hint" data-i18n="stats_hint"></p>
+  <div class="stats" style="margin-top:16px">
+    <div class="stat"><b id="totalStat">0</b><span data-i18n="stat_total"></span></div>
+    <div class="stat"><b id="qrStat">0</b><span data-i18n="stat_qr"></span></div>
+    <div class="stat"><b id="barStat">0</b><span data-i18n="stat_bar"></span></div>
+    <div class="stat"><b id="linkStat">0</b><span data-i18n="stat_links"></span></div>
+  </div>
+  <div class="history" style="margin-top:20px"><h2 data-i18n="by_format"></h2><div id="formatBars" class="bars"></div></div>
+  <div class="history" style="margin-top:20px"><h2 data-i18n="recent"></h2><div id="statsRecent" class="history-list"></div></div>
+</div></section>
+
+<!-- ===== AJUSTES ===== -->
+<section id="page-settings" class="page hidden"><div class="panel">
+  <h2 data-i18n="set_title"></h2>
+  <div class="set-list">
+    <div class="set-item">
+      <label class="check"><input type="checkbox" id="setVoice"><b data-i18n="set_voice"></b></label>
+      <p class="hint" data-i18n="set_voice_desc"></p>
+      <div class="row">
+        <label for="setVoicePick" class="muted" data-i18n="set_voice_pick"></label>
+        <select id="setVoicePick"></select>
+      </div>
+      <div class="row">
+        <label for="setRate" class="muted" data-i18n="set_rate"></label>
+        <input type="range" id="setRate" min="0.7" max="1.3" step="0.05" value="1"><span id="rateVal">1.0×</span>
+        <button id="testVoice" class="small" data-i18n="set_test"></button>
+      </div>
+      <p class="hint" id="voiceUsing"></p>
+      <p class="hint" data-i18n="set_voice_note"></p>
+    </div>
+    <div class="set-item">
+      <label class="check"><input type="checkbox" id="setBeep"><span data-i18n="set_beep"></span></label><br>
+      <label class="check" style="margin-top:8px"><input type="checkbox" id="setVibrate"><span data-i18n="set_vibrate"></span></label>
+    </div>
+    <div class="set-item">
+      <label class="check"><input type="checkbox" id="setAutoOpen"><span data-i18n="set_autoopen"></span></label>
+      <p class="hint" data-i18n="set_autoopen_warn"></p>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="setAutoLookup"><span data-i18n="set_autolookup"></span></label>
+    </div>
+    <div class="set-item"><label class="check"><input type="checkbox" id="setFlor" checked><span>Mostrar a florzinha (ajuda flutuante)</span></label></div>
+    <div class="set-item hidden" id="teamBox">
+      <h3 data-i18n="tm_title"></h3><p class="hint" data-i18n="tm_desc"></p>
+      <h4 data-i18n="ad_sectors"></h4><div id="tmSectors" class="loja-list"></div>
+      <div class="row"><input id="tmSecName" type="text" maxlength="40" data-i18n-ph="tm_sec_ph" aria-label="Novo setor"><button id="tmSecAdd" class="small" type="button" data-i18n="tm_add"></button></div>
+      <h4 data-i18n="ad_users"></h4><div id="tmUsers" class="loja-list"></div>
+      <div class="field"><label for="tmUName" data-i18n="tm_u_login"></label><input id="tmUName" type="text" maxlength="30" autocomplete="off" autocapitalize="none"></div>
+      <div class="field"><label for="tmUFull" data-i18n="tm_u_name"></label><input id="tmUFull" type="text" maxlength="60" autocomplete="off"></div>
+      <div class="field"><label for="tmUPass" data-i18n="tm_u_pass"></label><input id="tmUPass" type="text" maxlength="72" autocomplete="off" autocapitalize="none"><span class="hint" data-i18n="tm_u_pass_hint"></span></div>
+      <div class="row"><select id="tmUSec" aria-label="Setor"></select><label class="check"><input type="checkbox" id="tmUAdmin"><span data-i18n="tm_u_admin"></span></label></div>
+      <button id="tmUAdd" class="primary" type="button" data-i18n="tm_u_add"></button>
+    </div>
+    <div data-lite="off" class="set-item"><h3>🙋 Falar com o caixa</h3>
+      <p class="hint">Quem a florzinha chama quando a dúvida é com uma pessoa. Vale só neste aparelho. O WhatsApp só abre depois que você confirma.</p>
+      <div class="field"><label for="setCaixaNome">Nome (ex.: Dona Maria)</label><input id="setCaixaNome" type="text" maxlength="30" autocomplete="off"></div>
+      <div class="field"><label for="setCaixaFone">WhatsApp com DDD (só números)</label><input id="setCaixaFone" type="tel" inputmode="numeric" maxlength="15" autocomplete="off"></div>
+    </div>
+    <div data-lite="off" class="set-item"><h3>🌐 Servidor e rede</h3>
+      <p class="hint">Endereço usado para o celular: <b class="net-atual">automático</b>. O app só sincroniza quando aberto pelo servidor (não pelo arquivo).</p>
+      <div class="actions"><button id="setNetApp" type="button">🔗 Abrir o app pelo servidor</button><button id="setNetEst" type="button">🖥️ Abrir a Estação (PC ↔ celular)</button><button id="setNetCopy" type="button">📋 Copiar endereço</button></div>
+      <details><summary>📡 Escolher a rede do celular</summary><div id="setNetBox"></div></details>
+    </div>
+    <div data-lite="off" class="set-item"><h3>💻 Leituras no PC</h3>
+      <div class="actions"><button id="setPcOpen" class="primary" type="button">Abrir a página do PC</button><button id="setPcCopy" type="button">Copiar endereço</button></div>
+      <p id="pcFileWarn" class="bad hidden" role="alert">Você abriu o app como <b>arquivo</b> (file://). Assim não há servidor: nada sincroniza, a página do PC não abre e o leitor de comprovante não funciona. Abra pelo endereço do servidor da festa (ex.: <b>http://localhost:3344</b> no PC; no celular, o IP que o INICIAR-SERVIDOR.bat mostra).</p>
+      <label class="check"><input type="checkbox" id="setPcSend"><span>Enviar cada leitura ao PC (página da festa)</span></label>
+      <p class="hint">No computador, abra <b id="pcAddr"></b> e entre com o mesmo usuário. As leituras aparecem lá para dar apelido, cadastrar e copiar. Só vai para o servidor da festa e só para os aparelhos do seu usuário.</p></div>
+    <div class="set-item" id="selftestBox">
+      <h3>Autoteste do aparelho</h3><p class="hint">Confere internet, servidor da festa, relógio, armazenamento, voz, câmera e a velocidade do leitor de comprovante neste celular. Só fala com o servidor da própria festa.</p>
+      <div class="actions"><button id="stRun" class="primary" type="button">Rodar autoteste</button><button id="stOcr" type="button">Testar leitura de comprovante (demora)</button><button id="stCopy" type="button">Copiar relatório</button></div>
+      <div id="stOut" class="loja-list" role="status" aria-live="polite"></div>
+    </div>
+    <div class="set-item" id="featuresBox">
+      <h3 data-i18n="set_features"></h3>
+      <p class="hint" data-i18n="set_features_desc"></p>
+      <label class="check"><input type="checkbox" id="setF_pix"><span data-i18n="f_pix"></span></label>
+      <label class="check"><input type="checkbox" id="setF_batch"><span data-i18n="f_batch"></span></label>
+      <label class="check"><input type="checkbox" id="setF_gen"><span data-i18n="f_gen"></span></label>
+      <label class="check"><input type="checkbox" id="setF_library"><span data-i18n="f_library"></span></label>
+      <label class="check"><input type="checkbox" id="setF_stats"><span data-i18n="f_stats"></span></label>
+      <div class="row"><button id="featAll" class="small" type="button" data-i18n="f_all"></button><button id="featMin" class="small" type="button" data-i18n="f_min"></button></div>
+    </div>
+    <div class="set-item">
+      <h3 data-i18n="set_speak"></h3>
+      <div class="row"><select id="setSpeak" data-i18n-label="set_speak"><option value="short" data-i18n="set_speak_short"></option><option value="full" data-i18n="set_speak_full"></option></select></div>
+      <p class="hint" data-i18n="set_speak_desc"></p>
+    </div>
+    <div class="set-item">
+      <label class="check"><input type="checkbox" id="setGuide"><span data-i18n="set_guide"></span></label>
+      <p class="hint" data-i18n="set_guide_desc"></p>
+    </div>
+    <div class="set-item">
+      <label class="check"><input type="checkbox" id="setPhotoCoach"><span data-i18n="set_photocoach"></span></label>
+      <p class="hint" data-i18n="set_photocoach_desc"></p>
+    </div>
+    <div class="set-item">
+      <label class="check"><input type="checkbox" id="setSaleCode"><span data-i18n="set_salecode"></span></label>
+      <div class="row"><input id="setSeller" type="text" maxlength="30" autocomplete="off" data-i18n-ph="set_seller_ph" aria-label="Vendedor"></div>
+      <p class="hint" data-i18n="set_salecode_desc"></p>
+    </div>
+    <div class="set-item">
+      <label class="check"><input type="checkbox" id="setProofQuick"><span data-i18n="set_proofquick"></span></label>
+      <p class="hint" data-i18n="set_proofquick_desc"></p>
+    </div>
+    <div class="set-item">
+      <label class="check"><input type="checkbox" id="setPayeeStrict"><span data-i18n="set_payeestrict"></span></label>
+      <p class="hint" data-i18n="set_payeestrict_desc"></p>
+    </div>
+    <div class="set-item">
+      <h3 data-i18n="inst_title"></h3>
+      <p class="hint" data-i18n="inst_desc"></p>
+      <div class="row"><button id="installBtn2" class="primary" data-i18n="install"></button></div>
+      <p class="hint" id="installHelp"></p>
+      <h3 style="margin-top:14px" data-i18n="inst_other_title"></h3>
+      <p class="hint" data-i18n="inst_other_desc"></p>
+      <div id="shareQr" class="qr-preview"></div>
+      <p class="hint" id="shareUrl" style="word-break:break-all"></p>
+      <div class="row"><button id="shareCopy" class="small" data-i18n="inst_other_link"></button><button id="shareShare" class="small hidden" data-i18n="inst_other_share"></button></div>
+    </div>
+    <div class="set-item">
+      <h3 data-i18n="set_bank"></h3>
+      <p class="hint" data-i18n="set_bank_desc"></p>
+      <div class="row"><select id="setBank" data-i18n-label="set_bank"></select></div>
+      <div class="row"><select id="setBankFirst" data-i18n-label="set_bankfirst"><option value="copy" data-i18n="set_bankfirst_copy"></option><option value="app" data-i18n="set_bankfirst_app"></option><option value="site" data-i18n="set_bankfirst_site"></option></select></div>
+      <p class="hint" data-i18n="set_bankfirst_desc"></p>
+    </div>
+    <div data-lite="off" class="set-item" id="demoBox">
+      <h3 data-i18n="demo_title"></h3>
+      <p class="hint" data-i18n="demo_desc"></p>
+      <button id="demoOn" type="button" data-i18n="demo_on"></button>
+    </div>
+    <div class="set-item" id="accBox">
+      <h3 data-i18n="acc_title"></h3>
+      <p class="hint" data-i18n="acc_desc"></p>
+      <p id="accStatus" class="hint" aria-live="polite"></p>
+      <p id="accRt" class="hint" role="status"></p>
+      <div id="accRecovery" class="warn-box hidden" role="alert">
+        <b data-i18n="acc_rec_title"></b>
+        <code id="accRecCode" class="payload" style="display:block;font-size:18px;letter-spacing:1px"></code>
+        <p class="hint" data-i18n="acc_rec_desc"></p>
+        <div class="row"><button id="accRecCopy" class="small primary" type="button" data-i18n="acc_rec_copy"></button><button id="accRecDone" class="small" type="button" data-i18n="acc_rec_done"></button></div>
+      </div>
+      <div id="accForm">
+        <div class="field"><label for="accApi" data-i18n="acc_api"></label><input id="accApi" type="url" autocomplete="off" placeholder="https://peppe-api.seu-usuario.workers.dev"></div>
+        <div class="field"><label for="accEmail" data-i18n="acc_email"></label><input id="accEmail" type="email" autocomplete="username"></div>
+        <div class="field"><label for="accPass" data-i18n="acc_pass"></label><input id="accPass" type="password" autocomplete="current-password"></div>
+        <div class="row"><button id="accLogin" class="small primary" type="button" data-i18n="acc_login"></button><button id="accRegister" class="small" type="button" data-i18n="acc_register"></button></div>
+        <div class="row"><button id="accForgot" class="small" type="button" data-i18n="acc_forgot"></button><button id="accPairStart" class="small" type="button" data-i18n="acc_pair_start"></button></div>
+        <div id="accRecoverBox" class="hidden">
+          <div class="field"><label for="accRecIn" data-i18n="acc_rec_in"></label><input id="accRecIn" type="text" autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX"></div>
+          <div class="field"><label for="accNewPass" data-i18n="acc_newpass"></label><input id="accNewPass" type="password" autocomplete="new-password"></div>
+          <button id="accRecoverGo" class="small primary" type="button" data-i18n="acc_recover_go"></button>
+        </div>
+        <div id="accPairBox" class="hidden">
+          <p class="hint" data-i18n="acc_pair_hint"></p>
+          <div id="accPairQr" style="display:flex;justify-content:center;margin:8px 0"></div>
+          <code id="accPairCode" class="payload" style="display:block;text-align:center;font-size:20px;letter-spacing:3px"></code>
+          <p id="accPairStatus" class="hint" aria-live="polite"></p>
+        </div>
+      </div>
+      <div id="accIn" class="hidden">
+        <div class="row"><button id="accSync" class="small primary" type="button" data-i18n="acc_sync"></button><button id="accLogout" class="small" type="button" data-i18n="acc_logout"></button></div>
+      <label class="check"><input id="accFull" type="checkbox"> <span data-i18n="acc_full"></span></label>
+      <p class="hint" data-i18n="acc_full_hint"></p>
+        <h4 data-i18n="acc_push_title"></h4>
+        <p class="hint" data-i18n="acc_push_desc"></p>
+        <p id="accPushStatus" class="hint" aria-live="polite"></p>
+        <div class="row"><button id="accPushOn" class="small primary" type="button" data-i18n="acc_push_on"></button><button id="accPushOff" class="small hidden" type="button" data-i18n="acc_push_off"></button></div>
+        <h4 data-i18n="acc_pair_title"></h4>
+        <p class="hint" data-i18n="acc_pair_approve_desc"></p>
+        <div class="row"><button id="accPairScan" class="small" type="button" data-i18n="acc_pair_scan"></button></div>
+        <div class="row"><input id="accPairInput" type="text" maxlength="12" autocomplete="off" placeholder="ABCDE12345" aria-label="Código"><button id="accPairOk" class="small" type="button" data-i18n="acc_pair_ok"></button></div>
+        <p class="hint" data-i18n="acc_webhook"></p>
+        <code id="accHook" class="payload" style="display:block;overflow-wrap:anywhere"></code>
+        <div class="row"><button id="accHookCopy" class="small" type="button" data-i18n="acc_hook_copy"></button></div>
+        <h4 data-i18n="acc_data_title"></h4>
+        <div class="row"><button id="accExport" class="small" type="button" data-i18n="acc_export"></button><button id="accDelete" class="small danger" type="button" data-i18n="acc_delete"></button></div>
+        <p class="hint"><a id="accPrivacy" href="#" target="_blank" rel="noopener noreferrer" data-i18n="acc_privacy"></a></p>
+      </div>
+    </div>
+    <div class="set-item">
+      <h3 data-i18n="biz_title"></h3>
+      <p class="hint" data-i18n="biz_desc"></p>
+      <div class="field"><label for="bizName" data-i18n="biz_name"></label><input id="bizName" type="text" maxlength="60" autocomplete="organization"></div>
+      <div class="field-row">
+        <div class="field"><label for="bizPhone" data-i18n="biz_phone"></label><input id="bizPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-0000"></div>
+        <div class="field"><label for="bizDoc" data-i18n="biz_doc"></label><input id="bizDoc" type="text" inputmode="numeric" maxlength="18" autocomplete="off" placeholder="CPF/CNPJ"></div>
+      </div>
+    </div>
+    <div class="set-item">
+      <h3 data-i18n="set_backup"></h3>
+      <p class="hint warn" data-lite="only"><b>Seus dados ficam só neste aparelho</b> (não há servidor). Se limpar os dados do navegador ou trocar de celular, perde tudo. Toque em <b>Exportar</b> de vez em quando e guarde o arquivo.</p>
+      <p class="hint" data-i18n="set_backup_desc"></p>
+      <div class="row"><button id="bkExport" class="small primary" type="button" data-i18n="bk_export"></button><button id="bkImport" class="small" type="button" data-i18n="bk_import"></button></div>
+      <input id="bkFile" type="file" accept="application/json,.json" class="hidden">
+    </div>
+    <div class="set-item">
+      <h3 data-i18n="set_diag"></h3>
+      <p class="hint" data-i18n="set_diag_desc"></p>
+      <pre id="diagText" class="payload" style="white-space:pre-wrap"></pre>
+      <div class="row"><button id="diagCopy" class="small" type="button" data-i18n="diag_copy"></button></div>
+    </div>
+    <div class="set-item">
+      <h3 data-i18n="set_data"></h3>
+      <button id="clearAll" class="small danger" data-i18n="set_clear_all"></button>
+    </div>
+  </div>
+</div></section>
+
+<p class="footer" data-i18n="footer"></p>
+</div>
+<div id="imgHost" aria-hidden="true"></div>
+<div id="errBar" class="err-bar hidden" role="alert"><span id="errText"></span> <button id="errOpen" class="small" type="button"></button> <button id="errClose" class="small" type="button"></button></div>
+<div id="updateBar" class="update-bar hidden" role="status"><span data-i18n="upd_text"></span> <button id="updateBtn" class="small primary" data-i18n="upd_btn"></button></div>
+<div id="dlgModal" class="modal dlg hidden" role="alertdialog" aria-modal="true" aria-labelledby="dlgMsg"><div class="modal-card dlg-card">
+  <p id="dlgMsg" class="dlg-msg"></p>
+  <input id="dlgInput" type="text" autocomplete="off">
+  <div class="actions"><button id="dlgCancel" type="button"></button><button id="dlgOk" class="primary" type="button"></button></div>
+</div></div>
+<div id="previewModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pvTitle">
+  <div class="modal-card">
+    <div class="history-head"><h2 id="pvTitle" style="margin:0" data-i18n="pv_title"></h2><button id="pvClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
+    <p id="pvTo" class="hint"></p>
+    <textarea id="pvText" class="rv-note" rows="10" spellcheck="true" aria-label="Mensagem"></textarea>
+    <p class="hint" data-i18n="pv_hint"></p>
+    <div class="actions"><button id="pvCopy" type="button" data-i18n="copy"></button><button id="pvSend" class="primary" type="button" data-i18n="pv_send"></button></div>
+  </div>
+</div>
+<div id="voceModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="voceQrAmt">
+  <div class="modal-card voce-qrcard">
+    <p id="voceQrBiz" class="voce-qbiz"></p>
+    <div id="voceQrAmt" class="voce-qamt"></div>
+    <p id="voceQrDesc" class="hint"></p>
+    <div id="voceQr" class="voce-qr"></div>
+    <p id="voceQrTo" class="voce-qto"></p>
+    <p id="voceQrValid" class="hint"></p>
+    <div class="actions"><button id="voceQrPaid" class="primary" type="button"></button><button id="voceQrWa" type="button" data-i18n="voce_wa"></button><button id="voceQrProof" type="button" data-i18n="pr_btn_short"></button><button id="voceQrCam" type="button" data-i18n="pr_cam_short"></button><button id="voceQrClose" type="button" data-i18n="rev_close"></button></div>
+    <p id="voceQrNote" class="hint"></p>
+  </div>
+</div>
+<div id="proofModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="prTitle">
+  <div class="modal-card">
+    <div class="history-head"><h2 id="prTitle" style="margin:0" data-i18n="pr_title"></h2><button id="prClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
+    <p id="prFile" class="hint"></p>
+    <img id="prImg" class="pr-img hidden" alt="">
+    <div id="prRead" class="pr-read"></div>
+    <div id="prOcr" class="hidden">
+      <p id="prOcrMsg" class="hint" role="status" aria-live="polite"></p>
+      <div class="field-row"><div class="field"><label for="prAmt" data-i18n="pr_ocr_amt"></label><input id="prAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="R$ 0,00"></div>
+      <div class="field"><label for="prE2e" data-i18n="pr_ocr_e2e"></label><input id="prE2e" type="text" maxlength="40" autocomplete="off" spellcheck="false"></div></div>
+      <p id="prPayee" class="hint"></p>
+      <p class="hint" data-i18n="pr_ocr_note"></p>
+    </div>
+    <div class="field"><label for="prCharge" data-i18n="pr_charge"></label><select id="prCharge"></select></div>
+    <div id="prResult" role="status" aria-live="polite"></div>
+    <div class="actions"><button id="prConfirm" class="primary" type="button" data-i18n="pr_confirm"></button><button id="prAttach" type="button" data-i18n="pr_attach"></button><button id="prCancel" type="button" data-i18n="pr_cancel"></button></div>
+    <div id="prDone" class="hidden"><p id="prDoneMsg"></p><div class="actions"><button id="prThanks" class="primary" type="button" data-i18n="pr_thanks"></button><button id="prReceipt" type="button" data-i18n="rc_btn"></button><button id="prDoneClose" type="button" data-i18n="rev_close"></button></div></div>
+  </div>
+</div>
+<div id="stmtModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="stmtTitle">
+  <div class="modal-card">
+    <div class="history-head"><h2 id="stmtTitle" style="margin:0" data-i18n="st_title"></h2><button id="stmtClose" class="small" type="button">✕</button></div>
+    <p class="hint" data-i18n="st_hint"></p>
+    <p id="stmtSummary" class="hint" role="status"></p>
+    <div id="stmtList"></div>
+    <div id="stmtContas"></div>
+    <div id="stmtNone"></div>
+    <div class="actions"><button id="stmtConfirm" class="primary" type="button" data-i18n="st_confirm"></button></div>
+    <p class="hint" data-i18n="st_limit"></p>
+  </div>
+</div>
+<div id="bellModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="bellTitle">
+  <div class="modal-card">
+    <div class="history-head"><h2 id="bellTitle" style="margin:0" data-i18n="bell_title"></h2><button id="bellClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
+    <ul id="bellList" class="bell-list"></ul>
+    <div class="actions"><button id="bellRead" type="button" data-i18n="bell_read"></button><button id="bellRefresh" class="primary" type="button" data-i18n="bell_refresh"></button></div>
+  </div>
+</div>
+<div id="reviewModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
+  <div class="modal-card">
+    <div class="history-head"><h2 id="reviewTitle" style="margin:0" data-i18n="rev_title"></h2><button id="reviewClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
+    <p class="hint" data-i18n="rev_hint"></p>
+    <ol id="reviewList" class="review-list"></ol>
+    <div class="actions"><button id="reviewCopy" type="button" data-i18n="rev_copy_all"></button><button id="reviewDone" class="primary" type="button" data-i18n="rev_close"></button></div>
+  </div>
+</div>
+<div id="toast" class="toast" role="status"></div>
+
+<script src="js/guard.js"></script>
+<script src="js/contas-motor.js"></script>
+<script src="core.js"></script>
+<script src="js/demo.js"></script>
+<script src="report.js"></script>
+<script src="i18n.js"></script>
+<script src="js/base.js"></script>
+<script src="js/result.js"></script>
+<script src="js/camera.js"></script>
+<script src="js/library.js"></script>
+<script src="js/generate.js"></script>
+<script src="js/preview.js"></script>
+<script src="js/pix.js"></script>
+<script src="js/clients.js"></script>
+<script src="js/recurring.js"></script>
+<script src="js/voce.js"></script>
+<script src="js/loja.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/dialog.js"></script>
+<script src="js/admin.js"></script>
+<script src="js/flor.js"></script>
+<script src="js/cerebro-flor.js"></script>
+<script src="js/cerebro.js"></script>
+<script src="js/contas.js"></script>
+<script src="js/dre.js"></script>
+<script src="js/conversa-motor.js"></script>
+<script src="js/conversa.js"></script>
+<script src="js/selftest.js"></script>
+<script src="js/pc.js"></script>
+<script src="js/nfe.js"></script>
+<script src="js/ocr.js"></script>
+<script src="js/proof.js"></script>
+<script src="js/audit.js"></script>
+<script src="js/statement.js"></script>
+<script src="js/cloud.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/batch.js"></script>
+<script src="js/pdf.js"></script>
+<script src="js/caixa.js"></script>
+<script src="js/diag.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

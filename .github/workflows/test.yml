@@ -1,0 +1,27 @@
+name: testes
+on: [push, pull_request]
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: node tests/core.test.js
+      - run: node tests/report.test.js
+      - run: node tests/ui.smoke.test.js
+      - run: node tests/isolation.test.js
+      - run: node tests/sw.push.test.js
+      - run: node tests/demo.test.js
+      - run: node tests/proof.test.js
+      - run: node tests/statement.test.js
+  api:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: node --check src/index.js && node --check src/landing.js && node --check src/push.js

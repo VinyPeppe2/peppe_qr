@@ -1,0 +1,140 @@
+/* Leitor QR - Peppe · js/voce.js
+ * Modo Você: botões do que você vende; um toque abre o QR Pix em tela cheia.
+ * Depende de: base.js, generate.js (makeQr), pix.js (perfil Pix, sendWa), clients.js (newId)
+ * Script clássico: compartilha o escopo global com os demais módulos.
+ */
+"use strict";
+PeppeGuard.mod("voce");
+
+let voceBtns = C.cleanVoce(jget("peppe-voce", []));
+const VOCE_MAX = 24;   // botões de valor que o dono pode criar
+let voceEdit = false, voceCur = null;
+let voceMode = jget("peppe-voce-modo", "direct") === "cart" ? "cart" : "direct";   // «direto»: 1 toque = QR; «somar vários»: caixa de supermercado
+let voceCart = [];                                                                        // [{ key, label, price, qty }]
+let voceMulti = 1, voceUndo = [];                                                        // «×N» do próximo toque (como no caixa) e pilha do «desfazer último»
+const voceCartSum = () => voceCart.reduce((a, i) => a + Math.round(i.price * 100) * i.qty, 0) / 100;   // centavos inteiros: sem erro de arredondamento
+function voceCartUndo() { const u = voceUndo.pop(); if (!u) return; const it = voceCart.find(x => x.key === u.key); if (it) it.qty = Math.max(0, it.qty - u.n); voceCart = voceCart.filter(x => x.qty > 0); renderVoce(); }
+function voceMultiRender() {
+  const box = $("voceMulti"); if (!box) return; box.classList.toggle("hidden", voceMode !== "cart"); if (voceMode !== "cart") return;
+  box.replaceChildren(el("span", { class: "hint", text: "Quantidade do próximo toque:" }), ...[1, 2, 3, 5, 10].map(n => el("button", { type: "button", class: "multi-chip", "aria-pressed": String(voceMulti === n), text: "×" + n, onclick: () => { voceMulti = n; voceMultiRender(); } })));
+}
+function voceCartAdd(key, label, price, n) {
+  const it = voceCart.find(x => x.key === key);
+  if (it) it.qty = Math.max(0, Math.min(99, it.qty + (n || 1))); else voceCart.push({ key, label, price, qty: Math.max(1, Math.min(99, n || 1)) });
+  voceCart = voceCart.filter(x => x.qty > 0); renderVoce();
+}
+function voceCartTap(key, label, price) { const n = voceMulti; voceMulti = 1; voceUndo.push({ key, n }); if (voceUndo.length > 50) voceUndo.shift(); voceCartAdd(key, label, price, n); }
+function voceCartDesc() { const d = voceCart.map(i => i.qty + "× " + i.label).join(", "); return d.length > 60 ? d.slice(0, 59) + "…" : d; }
+function voceCartRender() {
+  const box = $("voceCartBox"), on = voceMode === "cart"; voceMultiRender();
+  $("voceModeDirect").setAttribute("aria-pressed", String(!on)); $("voceModeCart").setAttribute("aria-pressed", String(on));
+  $("voceModeHint").textContent = on ? "Toque nos botões para somar (cada toque = 1). Ajuste as quantidades e cobre tudo de uma vez." : "Um toque no botão já mostra o QR Pix do valor.";
+  box.classList.toggle("hidden", !on || !voceCart.length); if (!on || !voceCart.length) { box.replaceChildren(); return; }
+  box.replaceChildren(...voceCart.map(i => el("div", { class: "cart-row" },
+    el("span", { class: "grow", text: i.label + " · " + fmtMoney(i.price) }),
+    el("button", { type: "button", "aria-label": "Menos um " + i.label, text: "−", onclick: () => voceCartAdd(i.key, i.label, i.price, -1) }),
+    el("b", { text: String(i.qty) }),
+    el("button", { type: "button", "aria-label": "Mais um " + i.label, text: "+", onclick: () => voceCartAdd(i.key, i.label, i.price, 1) }),
+    el("b", { text: fmtMoney(i.price * i.qty) }))),
+    el("div", { class: "cart-total" }, el("span", { text: "Total" }), el("span", { id: "voceCartTotal", text: fmtMoney(voceCartSum()) })),
+    el("div", { class: "actions" }, el("button", { id: "voceCartPay", class: "primary", type: "button", text: "Cobrar " + fmtMoney(voceCartSum()), onclick: voceCartPay }), el("button", { id: "voceCartUndo", type: "button", text: "↶ Desfazer último", onclick: voceCartUndo }), el("button", { id: "voceCartClear", type: "button", text: "Limpar", onclick: () => { voceCart = []; voceUndo = []; renderVoce(); } })));
+}
+function voceCartPay() {
+  if (!voceCart.length) return;
+  if (!(typeof pixProfile !== "undefined" && pixProfile)) { toast(t("voce_need_pix")); go("pix"); return; }
+  if (voceCharge({ desc: voceCartDesc(), items: voceCart.map(i => ({ label: i.label, qty: i.qty, price: i.price })) }, voceCartSum())) { voceCart = []; voceUndo = []; renderVoce(); }
+}
+const saveVoce = () => jset("peppe-voce", voceBtns);
+
+function renderVoce() {
+  const grid = $("voceGrid"); grid.replaceChildren();
+  const prof = typeof pixProfile !== "undefined" && pixProfile;
+  $("voceNeedPix").classList.toggle("hidden", !!prof);
+  $("voceBiz").textContent = (settings.biz && settings.biz.name) || "";
+  voceBtns.forEach(b => {
+    const card = el("button", { class: "voce-btn", type: "button", onclick: () => voceTap(b) },
+      el("span", { class: "voce-l", text: b.label }), el("span", { class: "voce-v", text: b.amount ? fmtMoney(b.amount) : t("voce_free") }));
+    const inCart = voceCart.find(x => x.key === b.id); if (voceMode === "cart" && inCart) card.append(el("span", { class: "voce-n", text: String(inCart.qty) }));
+    if (voceEdit) card.append(el("span", { class: "voce-x", role: "button", "aria-label": t("ch_del"), text: "✕", onclick: e => { e.stopPropagation(); voceBtns = voceBtns.filter(x => x !== b); saveVoce(); renderVoce(); } }));
+    grid.append(card);
+  });
+  if (typeof lojaQuickSell === "function") store.products.filter(p => p.quick && !p.off).slice(0, 24).forEach(p => grid.append(el("button", { class: "voce-btn", type: "button", onclick: () => { if (!voceEdit) lojaQuickSell(p); } },
+    prodThumb(p), el("span", { class: "voce-l", text: p.name }), el("span", { class: "voce-v", text: p.price ? fmtMoney(p.price) : t("voce_free") }))));
+  if (voceBtns.length < VOCE_MAX) grid.append(el("button", { class: "voce-btn voce-add", type: "button", onclick: () => voceTap({ id: "free", label: t("voce_free_btn"), amount: 0, desc: "" }) },
+    el("span", { class: "voce-l", text: "＋" }), el("span", { class: "voce-v", text: t("voce_free_btn") })));
+  $("voceEditBtn").textContent = voceEdit ? t("voce_done") : t("voce_edit");
+  $("voceForm").classList.toggle("hidden", !voceEdit);
+  $("voceEmpty").classList.toggle("hidden", voceBtns.length > 0 || voceEdit);
+  voceCartRender();
+}
+function voceAdd() {
+  const label = $("voceLabel").value.replace(/\s+/g, " ").trim(), amount = C.moneyParse($("voceAmount").value);
+  if (!label) { toast(t("voce_need_label")); return; }
+  if (voceBtns.length >= VOCE_MAX) { toast(t("voce_full")); return; }
+  voceBtns.push({ id: newId(), label: label.slice(0, 24), amount: amount || 0, desc: label.slice(0, 60) });
+  saveVoce(); $("voceLabel").value = ""; $("voceAmount").value = ""; renderVoce();
+}
+function voceTap(b) {
+  if (voceEdit) return;
+  if (!(typeof pixProfile !== "undefined" && pixProfile)) { toast(t("voce_need_pix")); go("pix"); return; }
+  if (!b.amount) { $("voceFreeBox").classList.remove("hidden"); $("voceFreeAmount").value = ""; $("voceFreeAmount").focus(); voceFreeBtn = b; return; }
+  if (voceMode === "cart") { voceCartTap(b.id, b.label, b.amount); return; }
+  voceCharge(b, b.amount);
+}
+let voceFreeBtn = null;
+function voceCharge(b, amount) {
+  const before = charges.length ? charges[0].id : "";
+  $("pixAmount").value = C.moneyMask(String(Math.round(amount * 100))); $("pixDesc").value = b.desc || ""; $("pixPhone").value = "";
+  $("pixClient").value = ""; $("pixNewClient").classList.add("hidden");
+  $("makePix").click();
+  const made = charges.length && charges[0].id !== before ? charges[0] : null;
+  if (!made) { if (!$("voceModal") || $("voceModal").classList.contains("hidden")) toast(t("voce_fail")); return false; }
+  // Venda para o caixa do servidor (bingo/festa): itens × quantidade; o pagamento chega depois (rodada_paga). Só quando o aparelho está ligado ao servidor.
+  try {
+    made.rodada = (b.items || [{ label: b.label || b.desc || "Venda", qty: 1, price: amount }]).map(i => ({ label: String(i.label || "").slice(0, 24), qty: Math.max(1, i.qty | 0), price: Number(i.price) || 0 })).slice(0, 24);
+    if (typeof syncEmit === "function") syncEmit("rodada", { chargeId: made.id, code: made.code || "", total: made.amount, items: made.rodada, seller: (typeof sellerName === "function" ? sellerName() : "") });
+  } catch (e) { PeppeGuard.log("voce:rodada", e); }
+  voceCur = made; $("voceFreeBox").classList.add("hidden");
+  openVoceQr(made); return true;
+}
+function openVoceQr(c) {
+  $("voceQrBiz").textContent = (settings.biz && settings.biz.name) || "";
+  $("voceQrAmt").textContent = fmtMoney(c.amount);
+  $("voceQrDesc").textContent = [c.code, c.desc].filter(Boolean).join(" · ");
+  $("voceQrTo").textContent = t("voce_to", { n: c.name || "" });
+  $("voceQrValid").textContent = c.expiresAt ? t("pix_valid_until", { u: fmtDateTime(c.expiresAt) }) : "";
+  try { makeQr(c.payload, $("voceQr"), 280, "M", "#000000", "#ffffff"); } catch (e) { PeppeGuard.log("voce:qr", e); }
+  $("voceQrPaid").textContent = c.received ? t("voce_paid_done") : t("voce_mark_paid");
+  $("voceQrPaid").disabled = !!c.received; $("voceQrNote").textContent = ((typeof DEMO !== "undefined" && DEMO) ? t("demo_qr") + " " : "") + (c.received ? "" : t("voce_manual_note"));
+  $("voceModal").classList.remove("hidden"); $("voceQrClose").focus();
+}
+function closeVoceQr() { $("voceModal").classList.add("hidden"); voceCur = null; }
+function voceMarkPaid() {
+  const c = voceCur; if (!c || c.received) return;
+  c.received = true; c.receivedAt = new Date().toISOString(); c.dirty = true; saveCharges(); renderCharges();
+  if (typeof renderClosing === "function") renderClosing();
+  if (typeof cloudPush === "function") cloudPush(c);
+  if (typeof afterReceived === "function") afterReceived(c, "voce");
+  say(t("voce_say_paid", { v: fmtMoney(c.amount) })); openVoceQr(c);
+}
+PeppeGuard.step("voce#1", () => {
+  $("voceEditBtn").onclick = () => { voceEdit = !voceEdit; renderVoce(); };
+  ["voceAmount", "voceFreeAmount"].forEach(id => { $(id).oninput = () => { const m = C.moneyMask($(id).value); if (m !== $(id).value) $(id).value = m; }; });
+  $("voceAddBtn").onclick = voceAdd;
+  const setMode = m => { voceMode = m; jset("peppe-voce-modo", m); renderVoce(); };
+  $("voceModeDirect").onclick = () => setMode("direct");
+  $("voceModeCart").onclick = () => setMode("cart");
+  $("voceFreeGo").onclick = () => { const a = C.moneyParse($("voceFreeAmount").value); if (!a) { toast(t("pix_need_amount")); return; }
+    if (voceMode === "cart") { voceCartAdd("free-" + Date.now(), voceFreeBtn && voceFreeBtn.id !== "free" ? voceFreeBtn.label : "Outro valor", a, 1); $("voceFreeBox").classList.add("hidden"); return; } voceCharge(voceFreeBtn || { desc: "" }, a); };
+  $("voceQrClose").onclick = closeVoceQr;
+  $("voceModal").addEventListener("click", e => { if (e.target === $("voceModal")) closeVoceQr(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("voceModal").classList.contains("hidden")) closeVoceQr(); });
+  $("voceQrPaid").onclick = voceMarkPaid;
+  $("voceQrProof").onclick = () => { if (voceCur && typeof proofPick === "function") proofPick(voceCur, false); };
+  $("voceQrCam").onclick = () => { if (voceCur && typeof proofPick === "function") proofPick(voceCur, true); };
+  $("voceQrWa").onclick = () => { if (voceCur && typeof sendWa === "function") sendWa(voceCur); };
+  $("voceStart").checked = !!settings.voceStart;
+  $("voceStart").onchange = () => { settings.voceStart = $("voceStart").checked; saveSettings(); };
+  renderVoce();
+  if (settings.voceStart) setTimeout(() => { if (typeof go === "function") go("voce"); }, 0);
+});
