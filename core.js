@@ -604,8 +604,8 @@
   // Orientação em texto: "none" | "closer" | "hold" | "ok"
   function guideHint(box, prev) {
     if (!box) return "none";
-    if (Math.max(box.w, box.h) < 0.14) return "closer";
-    if (prev && Math.hypot(box.cx - prev.cx, box.cy - prev.cy) > 0.07) return "hold";
+    if (Math.max(box.w, box.h) < 0.12) return "closer";
+    if (prev && Math.hypot(box.cx - prev.cx, box.cy - prev.cy) > 0.09) return "hold";
     return "ok";
   }
   // Cor do ponto: "ok" já lido no lote, "bad" fora da lista esperada, "pending" ainda não lido
@@ -885,6 +885,22 @@
       .sort((x, y) => (y.pending - x.pending) || (y.received - x.received) || x.client.localeCompare(y.client));
     return s;
   }
+  /* ---------- Conferência com o banco: cada Pix gerado, na ordem em que foi criado ---------- */
+  function pixLista(list, now, kind, onlyPending) {
+    const [a, b] = periodRange(kind, now), rows = [];
+    (list || []).forEach(c => {
+      const t0 = new Date(c.ts).getTime(); if (!Number.isFinite(t0) || t0 < a.getTime() || t0 >= b.getTime()) return;
+      if (!(Number(c.amount) > 0)) return;                                   // cobrança sem valor não tem o que conferir
+      const state = c.received ? "recebido" : (c.proofIds && c.proofIds.length) ? "foto" : "pendente";
+      if (onlyPending && c.received) return;
+      rows.push({ id: c.id, ts: c.ts, code: c.code || "", ref: c.ref || "", amount: round2(Number(c.amount)), client: c.client || "", desc: c.desc || "", state, receivedAt: c.received ? (c.receivedAt || "") : "", fotos: (c.proofIds || []).length });
+    });
+    rows.sort((x, y) => String(x.ts).localeCompare(String(y.ts)) || String(x.id).localeCompare(String(y.id)));
+    rows.forEach((r, i) => { r.n = i + 1; });
+    const sum = f => round2(rows.filter(f).reduce((s, r) => s + r.amount, 0));
+    return { rows, total: sum(() => true), recebido: sum(r => r.state === "recebido"), pendente: sum(r => r.state !== "recebido"), nPend: rows.filter(r => r.state !== "recebido").length, from: a, to: b };
+  }
+
   function chargesToCsv(list, now) {
     const rows = [["criada_em", "cliente", "descricao", "valor", "validade_ate", "prazo", "referencia", "situacao", "recebida_em"]];
     (list || []).forEach(c => rows.push([c.ts || "", c.client || "", c.desc || "", String(c.amount).replace(".", ","), c.expiresAt || "", c.due || "", c.ref || "", chargeState(c, now).state, c.received ? (c.receivedAt || "") : ""]));
@@ -1959,7 +1975,7 @@
     INV_CAP, INV_KINDS, invKey, splitDelimited, parseExpected, inventoryReport, inventoryLookup, inventoryCsv,
     BATCH_CAP, batchKey, newBatch, batchAdd, batchRows, batchSummary, isProduct, isPay, csvSafe, toCsv, batchToCsv,
     SHORTENERS, BRANDS, brandCheck, analyzeUrl, assess, BANK_SITES, barcodeToLinha, parseWifi, parseVcard, gtinCheck, gtinKind,
-    FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink,
+    FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink,
     ymKey, SOBRESCREVE, recKey, conflitoTexto, conflitoPartes, achaFornecedor, fzNorm, PLANO_GRUPOS, PLANO_PADRAO, dreGerencial, dreRalo, curvaABC, planoSugere, planoLista, planoGrupoDe, nfeParcelas, nfceChave, nfceTexto, nfceMatchProdutos, imgQualidade, IMGQ, contasAlertas, contasAlertaTexto, recurringState, cleanRecurring, cleanVoce, stmtNumber, stmtDate, parseStatement, matchStatement, matchContas, maskCpfDisplay, sha256Hex, sha256Bytes, auditAppend, auditVerify, auditHead, e2eInfo, parseReceipt, matchReceipt, normTxt, ocrFixNumbers, ocrFindE2E, ocrVoteE2E, ocrExtract, ocrMerge, ocrPayeeCheck, ocrTextDate, ocrIntAmount, parseMachineReport, STORE_METHODS, cleanStore, storeBalances, storeStockIn, storeCount, storeSell, storeVoid, storeSummary, storeApply, adminOverview, adminStores, reconcileBySector, suggestTermMap, gtinValid, privacyKinds, LOOKUP_HOSTS, lookupQuery, lookupUrl, lookupParse, safeLink, FLOW_ACTIONS, cleanFlows, storeSummaryText, storeReportSpec, fuzzyFind, storeLow, storeCartDesc, reconcileTotals, e2eKey, periodRange, closingSummary, chargesToCsv, fillTemplate, guideDirection, guideBox, guideHint, guideLevel, makeFallback,
     userSlug, nfeCheck, nfeMatch, nfePrice, nfeUnitCost, nfeApply, nfeFmtChave, nfeTitle, nfeGtin,
     BANKS, mod11Boleto, mod10, linhaToBarcode, dueDate, nfeValid, parseBoleto, classify

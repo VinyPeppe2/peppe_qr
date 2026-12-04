@@ -393,6 +393,15 @@
       <button id="tplReset" class="small" type="button" data-i18n="tpl_reset"></button>
     </details>
   </div>
+  <div class="panel" id="confPanel" style="grid-column:1/-1">
+    <div class="history-head"><h2 style="margin:0" data-i18n="cf_title"></h2>
+      <select id="bxPeriod" class="small" data-i18n-label="cf_title"><option value="day" data-i18n="cx_day"></option><option value="week" data-i18n="cx_week"></option><option value="month" data-i18n="cx_month"></option></select></div>
+    <p class="hint" data-i18n="cf_hint"></p>
+    <label class="check"><input type="checkbox" id="bxOnlyPend"><span data-i18n="cf_only_pend"></span></label>
+    <div id="bxStats" class="stats batch-stats"></div>
+    <div id="bxList" class="batch-list"></div>
+    <div class="actions"><button id="bxCopy" type="button" data-i18n="cx_copy"></button><button id="bxCsv" type="button" data-i18n="cx_csv"></button><button id="bxPdf" type="button" data-i18n="cx_pdf"></button></div>
+  </div>
   <div class="panel" id="closingPanel" style="grid-column:1/-1">
     <div class="history-head"><h2 style="margin:0" data-i18n="cx_title"></h2>
       <select id="clPeriod" class="small" data-i18n-label="cx_title"><option value="day" data-i18n="cx_day"></option><option value="week" data-i18n="cx_week"></option><option value="month" data-i18n="cx_month"></option></select></div>
@@ -555,6 +564,12 @@
     <div class="set-item">
       <label class="check"><input type="checkbox" id="setPhotoCoach"><span data-i18n="set_photocoach"></span></label>
       <p class="hint" data-i18n="set_photocoach_desc"></p>
+    </div>
+    <div class="set-item">
+      <h3 data-i18n="upd_now_title"></h3>
+      <p class="hint"><span data-i18n="upd_now_ver"></span> <b id="appVerTxt"></b></p>
+      <button id="updateNowBtn" type="button" data-i18n="upd_now_btn"></button>
+      <p class="hint" data-i18n="upd_now_desc"></p>
     </div>
     <div class="set-item">
       <label class="check"><input type="checkbox" id="setSaleCode"><span data-i18n="set_salecode"></span></label>

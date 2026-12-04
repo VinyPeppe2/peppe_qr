@@ -2,7 +2,7 @@
  * - Páginas e scripts próprios: rede primeiro (atualizações chegam sem limpar cache), cache como reserva offline.
  * - Bibliotecas (pasta vendor/) e ícones: cache primeiro.
  */
-const CACHE = "leitor-qr-peppe-v6-59-0";
+const CACHE = "leitor-qr-peppe-v6-60-0";
 const FILES = [
   "./", "./index.html", "./style.css", "./core.js", "./report.js", "./i18n.js",
   "./js/guard.js", "./js/base.js", "./js/result.js", "./js/camera.js", "./js/library.js", "./js/generate.js", "./js/preview.js", "./js/pix.js", "./js/clients.js", "./js/demo.js", "./js/recurring.js", "./js/voce.js", "./js/loja.js", "./js/sync.js", "./js/dialog.js", "./js/admin.js", "./js/flor.js", "./js/cerebro-flor.js", "./js/cerebro.js", "./js/conversa-motor.js", "./js/conversa.js", "./js/contas-motor.js", "./js/contas.js", "./js/dre.js", "./js/selftest.js", "./js/pc.js", "./js/nfe.js", "./js/ocr.js", "./js/proof.js", "./js/audit.js", "./js/statement.js", "./js/cloud.js", "./js/settings.js", "./js/batch.js", "./js/pdf.js", "./js/caixa.js", "./js/diag.js", "./js/main.js",
@@ -37,7 +37,7 @@ self.addEventListener("fetch", e => {
   const vendor = same && /\/vendor\//.test(u.pathname);
   if (same && !vendor && (req.mode === "navigate" || /\.(html|js|css|webmanifest)$|\/$/.test(u.pathname))) {
     e.respondWith(
-      fetch(req).then(res => put(req, res))
+      fetch(req, { cache: "no-cache" }).then(res => put(req, res))   // revalida sempre: o cache HTTP do GitHub Pages (10 min) não segura versão velha
         .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match("./index.html")))
     );
     return;

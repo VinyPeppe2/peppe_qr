@@ -38,6 +38,7 @@ $("setAutoLookup").onchange = e => { settings.autoLookup = e.target.checked; sav
 $("setBankFirst").onchange = e => { settings.bankOpen = e.target.value; saveSettings(); };
 $("setSpeak").onchange = e => { settings.speakLevel = e.target.value; saveSettings(); };
 $("setPhotoCoach").onchange = e => { settings.photoCoach = e.target.checked; saveSettings(); };
+$("appVerTxt").textContent = "v" + APP_VERSION; $("updateNowBtn").onclick = () => atualizarApp();
 $("setSaleCode").onchange = e => { settings.saleCode = e.target.checked; saveSettings(); };
 $("setSeller").oninput = e => { settings.seller = e.target.value.slice(0, 30); saveSettings(); };
 $("setProofQuick").onchange = e => { settings.proofQuick = e.target.checked; saveSettings(); };

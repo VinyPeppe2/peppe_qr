@@ -25,7 +25,7 @@ function formatsFor(mode) {
 }
 function qrboxFor(w, h) {
   const m = settings.mode;
-  if (m === "qr") { const s = Math.max(50, Math.floor(Math.min(w, h) * .7)); return { width: s, height: s }; }
+  if (m === "qr") { const s = Math.max(50, Math.floor(Math.min(w, h) * .8)); return { width: s, height: s }; }
   if (m === "barcode") { const bw = Math.floor(w * .9); return { width: bw, height: Math.max(50, Math.min(Math.floor(h * .55), Math.floor(bw * .45))) }; }
   const bw = Math.floor(w * .88);
   return { width: bw, height: Math.max(50, Math.floor(Math.min(h * .8, bw * .8))) };
@@ -39,8 +39,8 @@ function startHints() {
     hintCount++;
     const key = "say_hint" + ((hintCount - 1) % 4 + 1);
     setStatus(key); say(t(key));
-    if (hintCount >= 8) stopHints();
-  }, 7000);
+    if (hintCount >= 4) stopHints();
+  }, 10000);
 }
 async function stop() {
   stopHints(); stopGuide(); stopWatch();
@@ -137,9 +137,11 @@ function guideSize(cv) {
   return d;
 }
 function guideClear() { const cv = $("guide"), g = guideCtx(cv); if (g) g.clearRect(0, 0, cv.width, cv.height); }
+let guideRun = { key: "", n: 0 };   // a dica só é falada se persistir por ~0,6 s (evita falar toda hora enquanto a pessoa ainda se ajeita)
 function guideSay(key, ms) {
   const now = Date.now();
-  if (isCont() || now - (guideSaid[key] || 0) < (ms || 7000)) return;
+  guideRun = guideRun.key === key ? { key, n: guideRun.n + 1 } : { key, n: 1 };
+  if (isCont() || guideRun.n < 3 || now - (guideSaid[key] || 0) < (ms || 12000)) return;
   guideSaid[key] = now; say(t("say_guide_" + key), { queue: true });
 }
 // Desenha o contorno, os 4 cantos como bolinhas e um rótulo em texto (a cor nunca é o único sinal)
@@ -238,7 +240,7 @@ async function guideTick() {
     items.forEach(it => { it.label = guideLabelFor(it.level) || (it === main && hint !== "ok" && hint !== "none" ? t("guide_" + hint) : ""); });
     if (settings.guide) guideDraw(items, v); else guideClear();
     if (hint !== guideHintKey && !statusLocked()) { guideHintKey = hint; setStatus(hint === "none" ? "cam_active" : hint === "ok" ? "guide_ok" : "guide_" + hint); }
-    if (hint === "closer" || hint === "hold" || dir) guideSay(hint);
+    if (hint === "closer" || hint === "hold" || dir) guideSay(hint); else guideRun = { key: "", n: 0 };
     showDirHint(dir);
 
     if (!items.length) { liveQuality(v); guideFallback.lost(); return; }
@@ -300,7 +302,7 @@ async function startCamera(forceId) {
     { name: "user", cam: { facingMode: "user" }, opts: base(false) },
     { name: "list", cam: null, opts: base(false) }
   );
-  const scanCfg = { fps: 10, qrbox: qrboxFor };
+  const scanCfg = { fps: 12, qrbox: qrboxFor };
   let lastErr = null;
 
   for (const at of attempts) {

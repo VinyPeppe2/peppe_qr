@@ -17,10 +17,11 @@ const rawGet = k => { try { return localStorage.getItem(k); } catch { return nul
 const rawSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
 const jget = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const DEFAULTS = { bank: "", batchMode: false, voice: true, rate: 1, beep: true, vibrate: true, autoOpen: false, autoLookup: false, guide: true, photoCoach: true, payeeStrict: false, proofQuick: true, saleCode: true, seller: "", speakLevel: "short", bankOpen: "copy", mode: "all", continuous: false, voices: {}, pixQuick: true, pixValidity: "", cloudFull: false, biz: {} };
+const DEFAULTS = { bank: "", batchMode: false, voice: true, rate: 0.92, beep: true, vibrate: true, autoOpen: false, autoLookup: false, guide: true, photoCoach: true, payeeStrict: false, proofQuick: true, saleCode: true, seller: "", speakLevel: "short", bankOpen: "copy", mode: "all", continuous: false, voices: {}, pixQuick: true, pixValidity: "", cloudFull: false, biz: {} };
 let settings = Object.assign({}, DEFAULTS, jget("peppe-settings", {}));
 PeppeGuard.step("base#1", () => {
 if (!settings.voices || typeof settings.voices !== "object") settings.voices = {};
+if (!settings.rateV2) { if (Number(settings.rate) === 1) settings.rate = 0.92; settings.rateV2 = true; }   // voz um pouco mais calma (só para quem nunca mexeu na velocidade)
 // Recursos ligáveis: quem já tem dados guardados continua com tudo; quem chega agora começa só com "Ler".
 {
   const had = ["peppe-settings", "peppe-history", "peppe-library", "peppe-charges", "peppe-batch", "peppe-pixprofile"].some(k => { try { return localStorage.getItem(k) !== null; } catch { return false; } });
@@ -50,7 +51,13 @@ function loadBatch() {
 }
 let batch = loadBatch();
 const isCont = () => settings.continuous || settings.batchMode;
-const APP_VERSION = "6.59.0";
+/* Atualizar de verdade: tira o service worker e os arquivos guardados (os DADOS do app ficam) e recarrega. Também por ?atualizar=1 no endereço. */
+async function atualizarApp() {
+  try { if ("serviceWorker" in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch { /* sem SW */ }
+  try { if (window.caches) for (const k of await caches.keys()) if (k !== "peppe-auth") await caches.delete(k); } catch { /* sem cache */ }
+  const u = new URL(location.href); u.searchParams.delete("atualizar"); u.searchParams.set("v", Date.now().toString(36)); location.replace(u.toString());
+}
+const APP_VERSION = "6.60.0";
 function loadExpected() {
   const e = jget("peppe-expected", null), out = { items: [] };
   if (e && Array.isArray(e.items)) e.items.slice(0, C.INV_CAP).forEach(x => {
@@ -163,7 +170,7 @@ function say(text, opts = {}) {
     u.lang = LANGTAG[lang];
     const v = pickVoice();
     if (v) { u.voice = v; u.lang = v.lang; }
-    u.rate = Number(settings.rate) || 1;
+    u.rate = Number(settings.rate) || 0.92; u.pitch = 1; u.volume = 1;
     setTimeout(() => { try { synth.speak(u); } catch {} }, opts.queue ? 0 : 60);
   } catch {}
 }

@@ -166,6 +166,7 @@ $("shareShare").onclick = () => { try { navigator.share({ title: "Leitor QR - Pe
 renderShare();
 
 $("updateBtn").onclick = () => location.reload();
+if (/[?&]atualizar=1\b/.test(location.search)) atualizarApp();
 if ("serviceWorker" in navigator) {
   // o service worker novo assume sozinho; se já havia um antes, a página ainda roda o código antigo: avisa para atualizar
   let hadController = !!navigator.serviceWorker.controller;   // na primeira visita o service worker assume sem aviso
