@@ -80,6 +80,9 @@ async function makeReceipt(c) {
 }
 /* ================= Conferência com o banco: Pix gerados em ordem, com «Recebi» para dar baixa com calma ================= */
 const BX_STATE = { recebido: "cf_s_ok", foto: "cf_s_photo", pendente: "cf_s_pend" };
+const BX_PLAIN = { recebido: "cf_p_ok", foto: "cf_p_photo", pendente: "cf_p_pend" };   // sem emoji: a fonte do PDF não os desenha
+const bxWho = r => [r.code, r.itens || r.client || r.desc].filter(Boolean).join(" · ");
+const bxEsc = s => String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const bxHm = iso => new Date(iso).toLocaleTimeString(LANGTAG[lang], { hour: "2-digit", minute: "2-digit" });
 const bxWhen = r => (($("bxPeriod").value || "day") === "day" ? "" : new Date(r.ts).toLocaleDateString(LANGTAG[lang], { day: "2-digit", month: "2-digit" }) + " ") + bxHm(r.ts);
 function bxData() { return C.pixLista(charges, new Date(), $("bxPeriod").value || "day", $("bxOnlyPend").checked); }
@@ -98,11 +101,11 @@ function renderBx() {
   if (!d.rows.length) { box.append(el("p", { class: "hint", text: t("cf_empty") })); return; }
   d.rows.forEach(r => box.append(el("div", { class: "cl-row", style: "align-items:center;gap:8px;flex-wrap:wrap" },
     el("span", { class: "grow", style: "min-width:200px;flex:1 1 220px" }, el("b", { text: r.n + ". " + bxWhen(r) + " · " + fmtMoney(r.amount) }),
-      el("span", { class: "hint", text: " " + [r.code, r.client || r.desc].filter(Boolean).join(" · ") })),
+      el("span", { class: "hint", text: " " + bxWho(r) })),
     el("span", { class: r.state === "recebido" ? "ok" : r.state === "foto" ? "warn" : "", text: t(BX_STATE[r.state]) + (r.state === "recebido" && r.receivedAt ? " " + bxHm(r.receivedAt) : "") }),
     r.state === "recebido" ? null : el("button", { type: "button", class: "small primary", text: t("cf_got"), onclick: () => bxBaixa(r.id) }))));
 }
-function bxRowsText(d) { return d.rows.map(r => r.n + ". " + bxWhen(r) + " | " + fmtMoney(r.amount) + " | " + [r.code, r.client || r.desc].filter(Boolean).join(" · ") + " | " + t(BX_STATE[r.state])).join("\n"); }
+function bxRowsText(d) { return d.rows.map(r => r.n + ". " + bxWhen(r) + " | " + fmtMoney(r.amount) + " | " + bxWho(r) + " | " + t(BX_PLAIN[r.state])).join("\n"); }
 function bxSpec() {
   const d = bxData(), now = new Date(), per = t("cx_" + ($("bxPeriod").value || "day"));
   return { meta: { title: t("cf_title"), subject: "Leitor QR - Peppe" },
@@ -111,11 +114,33 @@ function bxSpec() {
       { type: "title", title: t("cf_title"), subtitle: per, meta: t("pdf_generated", { d: now.toLocaleString(LANGTAG[lang]) }) },
       { type: "kv", items: [{ label: t("cf_n"), value: String(d.rows.length) }, { label: t("cf_total"), value: fmtMoney(d.total) }, { label: t("cx_received"), value: fmtMoney(d.recebido) }, { label: t("cx_pending"), value: d.nPend + " · " + fmtMoney(d.pendente) }] },
       { type: "table", empty: t("cf_empty"), cols: [{ title: "#", w: .06 }, { title: t("cf_col_when"), w: .16 }, { title: t("cf_col_amt"), w: .16, align: "right" }, { title: t("cf_col_who"), w: .38 }, { title: t("cf_col_state"), w: .24 }],
-        rows: d.rows.map(r => ({ cells: [String(r.n), bxWhen(r), fmtMoney(r.amount), [r.code, r.client || r.desc].filter(Boolean).join(" · "), t(BX_STATE[r.state]) + (r.state === "recebido" ? "" : "  ☐")] })) },
+        rows: d.rows.map(r => ({ cells: [String(r.n), bxWhen(r), fmtMoney(r.amount), bxWho(r), t(BX_PLAIN[r.state]) + (r.state === "recebido" ? "" : "  [   ]")] })) },
       { type: "note", text: t("cf_note") }] };
 }
+function bxHtml() {
+  const d = bxData(), per = t("cx_" + ($("bxPeriod").value || "day")), now = new Date().toLocaleString(LANGTAG[lang]);
+  const stat = (b, l) => '<div class="s"><b>' + bxEsc(b) + "</b><span>" + bxEsc(l) + "</span></div>";
+  const rows = d.rows.map(r => '<tr class="' + r.state + '"><td class="n">' + r.n + "</td><td>" + bxEsc(bxWhen(r)) + '</td><td class="v">' + bxEsc(fmtMoney(r.amount)) + "</td><td>" + bxEsc(bxWho(r)) + "</td><td class=\"st\">" + bxEsc(t(BX_PLAIN[r.state]) + (r.state === "recebido" && r.receivedAt ? " " + bxHm(r.receivedAt) : "")) + '</td><td class="ck">' + (r.state === "recebido" ? "&#10003;" : "") + "</td></tr>").join("");
+  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + bxEsc(t("cf_title")) + '</title><style>' +
+    '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{margin:0;padding:16px;font:14px/1.4 system-ui,Segoe UI,Arial,sans-serif;color:#15202e;background:#fff}' +
+    'h1{font-size:20px;margin:0}.sub{color:#5b6b80;margin:2px 0 12px}.sum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 14px}.s{border:1px solid #cfd6df;border-radius:10px;padding:8px 10px}.s b{display:block;font-size:18px}.s span{color:#5b6b80;font-size:12px}' +
+    'table{width:100%;border-collapse:collapse}th,td{padding:7px 6px;border-bottom:1px solid #dde3ea;text-align:left;vertical-align:top}th{font-size:12px;color:#5b6b80;background:#f4f7fa}td.n{width:28px;color:#5b6b80}td.v{white-space:nowrap;font-weight:700;text-align:right}th.v{text-align:right}td.st{white-space:nowrap}td.ck{width:46px;text-align:center}' +
+    'td.ck:empty::before{content:"";display:inline-block;width:16px;height:16px;border:1.5px solid #5b6b80;border-radius:3px}tr.recebido td.st{color:#0a7d5a;font-weight:600}tr.foto td.st{color:#b7791f;font-weight:600}tr.pendente td.st{color:#b4231b;font-weight:600}' +
+    'tr{page-break-inside:avoid}.note{margin-top:14px;color:#5b6b80;font-size:12px}@media(max-width:560px){.sum{grid-template-columns:repeat(2,1fr)}}</style></head><body>' +
+    "<h1>" + bxEsc(t("cf_title")) + '</h1><div class="sub">' + bxEsc(per) + " · " + bxEsc(t("pdf_generated", { d: now })) + "</div>" +
+    '<div class="sum">' + stat(String(d.rows.length), t("cf_n")) + stat(fmtMoney(d.total), t("cf_total")) + stat(fmtMoney(d.recebido), t("cx_received")) + stat(d.nPend + " · " + fmtMoney(d.pendente), t("cx_pending")) + "</div>" +
+    (d.rows.length ? '<table><thead><tr><th>#</th><th>' + bxEsc(t("cf_col_when")) + '</th><th class="v">' + bxEsc(t("cf_col_amt")) + "</th><th>" + bxEsc(t("cf_col_who")) + "</th><th>" + bxEsc(t("cf_col_state")) + "</th><th>" + bxEsc(t("cf_col_ok")) + "</th></tr></thead><tbody>" + rows + "</tbody></table>" : "<p>" + bxEsc(t("cf_empty")) + "</p>") +
+    '<p class="note">' + bxEsc(t("cf_note")) + "</p></body></html>";
+}
+function bxOpenView() { $("bxFrame").srcdoc = bxHtml(); $("bxModal").classList.remove("hidden"); $("bxModalClose").focus(); }
+function bxClose() { $("bxModal").classList.add("hidden"); $("bxFrame").srcdoc = ""; }
+function bxPrint() { try { const w = $("bxFrame").contentWindow; w.focus(); w.print(); } catch { toast(t("cf_print_fail")); } }
+
 PeppeGuard.step("caixa#conf", () => {
   $("bxPeriod").onchange = renderBx; $("bxOnlyPend").onchange = renderBx;
+  $("bxView").onclick = bxOpenView; $("bxModalClose").onclick = bxClose; $("bxModalClose2").onclick = bxClose; $("bxPrint").onclick = bxPrint; $("bxPdf2").onclick = () => savePdf(bxSpec(), "pix-gerados-" + stamp() + ".pdf");
+  $("bxWa").onclick = () => showWaPreview({ phone: "", who: "", text: t("cf_title") + "\n" + bxRowsText(bxData()) });
+  $("bxModal").addEventListener("click", e => { if (e.target === $("bxModal")) bxClose(); });
   $("bxCopy").onclick = () => copyText(t("cf_title") + "\n" + bxRowsText(bxData()), t("cx_copied"));
   $("bxCsv").onclick = () => { const d = bxData(), rows = [["n", "data_hora", "valor", "codigo", "referencia", "cliente_ou_descricao", "situacao", "recebida_em"]].concat(d.rows.map(r => [r.n, r.ts, String(r.amount).replace(".", ","), r.code, r.ref, r.client || r.desc, r.state, r.receivedAt])); downloadBlob(new Blob(["\ufeff" + C.toCsv(rows)], { type: "text/csv;charset=utf-8" }), "pix-gerados-" + stamp() + ".csv"); };
   $("bxPdf").onclick = () => savePdf(bxSpec(), "pix-gerados-" + stamp() + ".pdf");

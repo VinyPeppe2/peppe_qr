@@ -893,7 +893,7 @@
       if (!(Number(c.amount) > 0)) return;                                   // cobrança sem valor não tem o que conferir
       const state = c.received ? "recebido" : (c.proofIds && c.proofIds.length) ? "foto" : "pendente";
       if (onlyPending && c.received) return;
-      rows.push({ id: c.id, ts: c.ts, code: c.code || "", ref: c.ref || "", amount: round2(Number(c.amount)), client: c.client || "", desc: c.desc || "", state, receivedAt: c.received ? (c.receivedAt || "") : "", fotos: (c.proofIds || []).length });
+      rows.push({ id: c.id, ts: c.ts, code: c.code || "", ref: c.ref || "", amount: round2(Number(c.amount)), client: c.client || "", desc: c.desc || "", itens: Array.isArray(c.rodada) && c.rodada.length ? c.rodada.map(i => i.qty + "× " + i.label).join(", ") : "", state, receivedAt: c.received ? (c.receivedAt || "") : "", fotos: (c.proofIds || []).length });
     });
     rows.sort((x, y) => String(x.ts).localeCompare(String(y.ts)) || String(x.id).localeCompare(String(y.id)));
     rows.forEach((r, i) => { r.n = i + 1; });

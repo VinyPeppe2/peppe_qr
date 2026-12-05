@@ -22,7 +22,7 @@ $("setBank").onchange = e => { settings.bank = e.target.value; saveSettings(); i
 function bindSettings() {
   $("setVoice").checked = settings.voice;
   $("setBeep").checked = settings.beep; $("setVibrate").checked = settings.vibrate;
-  $("setAutoOpen").checked = settings.autoOpen; $("setAutoLookup").checked = settings.autoLookup; $("setGuide").checked = settings.guide; $("setPhotoCoach").checked = settings.photoCoach !== false; $("setPayeeStrict").checked = settings.payeeStrict === true; $("setProofQuick").checked = settings.proofQuick !== false; $("setSaleCode").checked = settings.saleCode !== false; $("setSeller").value = settings.seller || ""; $("setSpeak").value = settings.speakLevel === "full" ? "full" : "short"; $("setBankFirst").value = ["copy", "app", "site"].includes(settings.bankOpen) ? settings.bankOpen : "copy";
+  $("setAutoOpen").checked = settings.autoOpen; $("setAutoLookup").checked = settings.autoLookup; $("setGuide").checked = settings.guide; $("setPhotoCoach").checked = settings.photoCoach !== false; $("setPayeeStrict").checked = settings.payeeStrict === true; $("setProofQuick").checked = settings.proofQuick !== false; $("setSaleCode").checked = settings.saleCode !== false; $("setSeller").value = settings.seller || ""; $("setWaDefault").value = settings.waDefault || ""; $("setSpeak").value = settings.speakLevel === "full" ? "full" : "short"; $("setBankFirst").value = ["copy", "app", "site"].includes(settings.bankOpen) ? settings.bankOpen : "copy";
   $("setRate").value = settings.rate; $("rateVal").textContent = Number(settings.rate).toFixed(2).replace(/0$/, "") + "×";
   $("scanMode").value = settings.mode; $("continuousToggle").checked = settings.continuous; $("batchToggle").checked = settings.batchMode;
   const noSynth = !synth;
@@ -39,6 +39,7 @@ $("setBankFirst").onchange = e => { settings.bankOpen = e.target.value; saveSett
 $("setSpeak").onchange = e => { settings.speakLevel = e.target.value; saveSettings(); };
 $("setPhotoCoach").onchange = e => { settings.photoCoach = e.target.checked; saveSettings(); };
 $("appVerTxt").textContent = "v" + APP_VERSION; $("updateNowBtn").onclick = () => atualizarApp();
+$("setWaDefault").oninput = e => { const m = C.phoneMask(e.target.value); if (m !== e.target.value) e.target.value = m; settings.waDefault = C.waPhone(m) ? m : ""; saveSettings(); };
 $("setSaleCode").onchange = e => { settings.saleCode = e.target.checked; saveSettings(); };
 $("setSeller").oninput = e => { settings.seller = e.target.value.slice(0, 30); saveSettings(); };
 $("setProofQuick").onchange = e => { settings.proofQuick = e.target.checked; saveSettings(); };

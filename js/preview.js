@@ -10,9 +10,10 @@ PeppeGuard.mod("preview");
 /* ================= Prévia do WhatsApp ================= */
 let pvPhone = "", pvReturn = null;
 function showWaPreview(o) {
-  pvPhone = o.phone || ""; pvReturn = document.activeElement;
+  pvPhone = o.phone || ""; pvReturn = document.activeElement; const usingDef = !C.waPhone(pvPhone) && C.waPhone(settings.waDefault || ""); if (usingDef) pvPhone = settings.waDefault;
   const num = C.waPhone(pvPhone);
-  $("pvTo").textContent = num ? t("pv_to", { who: (o.who ? o.who + " · " : "") + "+" + num }) : t("pv_nophone");
+  $("pvTo").textContent = num ? t("pv_to", { who: (usingDef ? t("pv_default") + " · " : o.who ? o.who + " · " : "") + "+" + num }) : t("pv_nophone");
+  $("pvShare").classList.toggle("hidden", !navigator.share);
   $("pvText").value = o.text || "";
   $("previewModal").classList.remove("hidden");
   $("pvText").focus();
@@ -23,6 +24,7 @@ function closeWaPreview() {
 }
 PeppeGuard.step("preview#1", () => {
   $("pvClose").onclick = closeWaPreview;
+  $("pvShare").onclick = async () => { try { await navigator.share({ text: $("pvText").value }); closeWaPreview(); } catch { /* cancelou */ } };
   $("pvCopy").onclick = () => copyText($("pvText").value, t("pv_copied"));
   $("pvSend").onclick = () => { openUrl(C.waLink(pvPhone, $("pvText").value)); closeWaPreview(); };
   $("previewModal").addEventListener("click", e => { if (e.target === $("previewModal")) closeWaPreview(); });

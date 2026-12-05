@@ -400,7 +400,7 @@
     <label class="check"><input type="checkbox" id="bxOnlyPend"><span data-i18n="cf_only_pend"></span></label>
     <div id="bxStats" class="stats batch-stats"></div>
     <div id="bxList" class="batch-list"></div>
-    <div class="actions"><button id="bxCopy" type="button" data-i18n="cx_copy"></button><button id="bxCsv" type="button" data-i18n="cx_csv"></button><button id="bxPdf" type="button" data-i18n="cx_pdf"></button></div>
+    <div class="actions"><button id="bxView" type="button" class="primary" data-i18n="cf_view"></button><button id="bxWa" type="button" data-i18n="cf_wa"></button><button id="bxCopy" type="button" data-i18n="cx_copy"></button><button id="bxCsv" type="button" data-i18n="cx_csv"></button><button id="bxPdf" type="button" data-i18n="cx_pdf"></button></div>
   </div>
   <div class="panel" id="closingPanel" style="grid-column:1/-1">
     <div class="history-head"><h2 style="margin:0" data-i18n="cx_title"></h2>
@@ -572,6 +572,11 @@
       <p class="hint" data-i18n="upd_now_desc"></p>
     </div>
     <div class="set-item">
+      <h3 data-i18n="set_wadef_title"></h3>
+      <div class="row"><input id="setWaDefault" type="text" inputmode="tel" autocomplete="off" placeholder="(14) 99999-9999" aria-label="WhatsApp padrão"></div>
+      <p class="hint" data-i18n="set_wadef_desc"></p>
+    </div>
+    <div class="set-item">
       <label class="check"><input type="checkbox" id="setSaleCode"><span data-i18n="set_salecode"></span></label>
       <div class="row"><input id="setSeller" type="text" maxlength="30" autocomplete="off" data-i18n-ph="set_seller_ph" aria-label="Vendedor"></div>
       <p class="hint" data-i18n="set_salecode_desc"></p>
@@ -701,7 +706,7 @@
     <p id="pvTo" class="hint"></p>
     <textarea id="pvText" class="rv-note" rows="10" spellcheck="true" aria-label="Mensagem"></textarea>
     <p class="hint" data-i18n="pv_hint"></p>
-    <div class="actions"><button id="pvCopy" type="button" data-i18n="copy"></button><button id="pvSend" class="primary" type="button" data-i18n="pv_send"></button></div>
+    <div class="actions"><button id="pvShare" type="button" class="hidden" data-i18n="pv_share"></button><button id="pvCopy" type="button" data-i18n="copy"></button><button id="pvSend" class="primary" type="button" data-i18n="pv_send"></button></div>
   </div>
 </div>
 <div id="voceModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="voceQrAmt">
@@ -733,6 +738,13 @@
     <div id="prResult" role="status" aria-live="polite"></div>
     <div class="actions"><button id="prConfirm" class="primary" type="button" data-i18n="pr_confirm"></button><button id="prAttach" type="button" data-i18n="pr_attach"></button><button id="prCancel" type="button" data-i18n="pr_cancel"></button></div>
     <div id="prDone" class="hidden"><p id="prDoneMsg"></p><div class="actions"><button id="prThanks" class="primary" type="button" data-i18n="pr_thanks"></button><button id="prReceipt" type="button" data-i18n="rc_btn"></button><button id="prDoneClose" type="button" data-i18n="rev_close"></button></div></div>
+  </div>
+</div>
+<div id="bxModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="bxModalTitle">
+  <div class="modal-card" style="max-width:900px;width:96vw">
+    <div class="history-head"><h2 id="bxModalTitle" style="margin:0" data-i18n="cf_title"></h2><button id="bxModalClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
+    <iframe id="bxFrame" title="Pix gerados" style="width:100%;height:62vh;border:1px solid var(--line,#ccc);border-radius:10px;background:#fff"></iframe>
+    <div class="actions"><button id="bxPrint" class="primary" type="button" data-i18n="cf_print"></button><button id="bxPdf2" type="button" data-i18n="cx_pdf"></button><button id="bxModalClose2" type="button" data-i18n="rev_close"></button></div>
   </div>
 </div>
 <div id="stmtModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="stmtTitle">
