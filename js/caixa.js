@@ -94,13 +94,31 @@ async function bxBaixa(id) {
   if (typeof afterReceived === "function") afterReceived(c, "conferência no banco");
   toast(t("cf_done", { v: fmtMoney(c.amount) })); renderBx();
 }
+const bxNorm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+// Filtra a lista pelo que a pessoa vê no extrato: valor exato (78,60), valor inteiro (10), final do código (003), ou texto (nome/item)
+function bxFilter(rows, q) {
+  q = String(q || "").trim(); if (!q) return rows;
+  const money = /[.,]/.test(q) && /^[\sR$\d.,]+$/.test(q), digits = /^\d+$/.test(q), nq = bxNorm(q);
+  return rows.filter(r => {
+    if (money) { const v = Math.round(parseFloat(q.replace(/[^\d,.]/g, "").replace(/\./g, ",").replace(",", ".")) * 100); return Math.round(r.amount * 100) === v; }
+    if (digits) return Math.round(r.amount) === Number(q) && r.amount === Math.round(r.amount) || String(r.code || "").toLowerCase().endsWith(q) || (q.length >= 3 && String(Math.round(r.amount * 100)).startsWith(q));
+    return bxNorm([r.code, r.itens, r.client, r.desc, r.ref].join(" ")).includes(nq);
+  });
+}
+function bxOldestIds(rows) { const seen = new Map(); rows.forEach(r => { if (r.state !== "recebido") { const k = String(r.amount); if (!seen.has(k)) seen.set(k, { id: r.id, n: 0 }); seen.get(k).n++; } }); return new Set([...seen.values()].filter(x => x.n > 1).map(x => x.id)); }
+function bxEnter() {
+  const d = bxData(), pend = bxFilter(d.rows, $("bxSearch").value).filter(r => r.state !== "recebido");
+  if (!pend.length) { toast(t("cb_none")); return; }
+  if (new Set(pend.map(r => r.amount)).size > 1) { toast(t("cb_many")); return; }
+  bxBaixa(pend[0].id).then(() => { $("bxSearch").value = ""; renderBx(); $("bxSearch").focus(); });
+}
 function renderBx() {
-  const d = bxData();
+  const d = bxData(), all = d.rows; d.rows = bxFilter(all, $("bxSearch").value); const oldest = bxOldestIds(d.rows);
   $("bxStats").replaceChildren(...[[String(d.rows.length), t("cf_n")], [fmtMoney(d.total), t("cf_total")], [fmtMoney(d.recebido), t("cx_received")], [d.nPend + " · " + fmtMoney(d.pendente), t("cx_pending")]].map(([b, l]) => el("div", { class: "stat" }, el("b", { text: b }), el("span", { text: l }))));
   const box = $("bxList"); box.replaceChildren();
-  if (!d.rows.length) { box.append(el("p", { class: "hint", text: t("cf_empty") })); return; }
+  if (!d.rows.length) { box.append(el("p", { class: "hint", text: $("bxSearch").value.trim() ? t("cb_none") : t("cf_empty") })); return; }
   d.rows.forEach(r => box.append(el("div", { class: "cl-row", style: "align-items:center;gap:8px;flex-wrap:wrap" },
-    el("span", { class: "grow", style: "min-width:200px;flex:1 1 220px" }, el("b", { text: r.n + ". " + bxWhen(r) + " · " + fmtMoney(r.amount) }),
+    el("span", { class: "grow", style: "min-width:200px;flex:1 1 220px" }, el("b", { text: r.n + ". " + bxWhen(r) + " · " + fmtMoney(r.amount) }), oldest.has(r.id) ? el("span", { class: "chip", text: " 👉 " + t("cf_oldest") }) : null,
       el("span", { class: "hint", text: " " + bxWho(r) })),
     el("span", { class: r.state === "recebido" ? "ok" : r.state === "foto" ? "warn" : "", text: t(BX_STATE[r.state]) + (r.state === "recebido" && r.receivedAt ? " " + bxHm(r.receivedAt) : "") }),
     r.state === "recebido" ? null : el("button", { type: "button", class: "small primary", text: t("cf_got"), onclick: () => bxBaixa(r.id) }))));
@@ -138,6 +156,7 @@ function bxPrint() { try { const w = $("bxFrame").contentWindow; w.focus(); w.pr
 
 PeppeGuard.step("caixa#conf", () => {
   $("bxPeriod").onchange = renderBx; $("bxOnlyPend").onchange = renderBx;
+  $("bxSearch").oninput = renderBx; $("bxSearch").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); bxEnter(); } };
   $("bxView").onclick = bxOpenView; $("bxModalClose").onclick = bxClose; $("bxModalClose2").onclick = bxClose; $("bxPrint").onclick = bxPrint; $("bxPdf2").onclick = () => savePdf(bxSpec(), "pix-gerados-" + stamp() + ".pdf");
   $("bxWa").onclick = () => showWaPreview({ phone: "", who: "", text: t("cf_title") + "\n" + bxRowsText(bxData()) });
   $("bxModal").addEventListener("click", e => { if (e.target === $("bxModal")) bxClose(); });

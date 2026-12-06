@@ -97,9 +97,14 @@ function nextRef() {
   jset("peppe-chargeseq", { d: day, n });
   return C.chargeRef(now, n);
 }
+function waGreet(now) { const h = (now instanceof Date ? now : new Date()).getHours(); return t(h < 12 ? "wa_g_m" : h < 18 ? "wa_g_t" : "wa_g_n"); }
+function waItemsOn(c) { return settings.waItems !== false && Array.isArray(c.rodada) && c.rodada.length > 0; }
 function waText(c) {
+  const first = (c.client || "").trim().split(/\s+/)[0], hello = t("wa_hello", { g: waGreet(), n: first ? ", " + first : "" });
+  const lines = waItemsOn(c) ? c.rodada.map(i => "• " + i.qty + "× " + i.label + (c.rodada.length > 1 || i.qty > 1 ? " — " + fmtMoney(i.price * i.qty) : "")).join("\n") : "";
+  const lead = waItemsOn(c) ? t("wa_lead_items", { items: lines, amount: fmtMoney(c.amount) }) : t("wa_lead", { amount: fmtMoney(c.amount), desc: c.desc ? t("wa_desc", { x: c.desc }) : "" });
   return t("wa_msg", {
-    amount: fmtMoney(c.amount), desc: c.desc ? t("wa_desc", { x: c.desc }) : "", code: c.payload, name: c.name || "", key: c.key || "",
+    hello, lead, amount: fmtMoney(c.amount), desc: "", code: c.payload, name: c.name || "", key: c.key || "",
     ref: c.ref ? t("wa_ref", { r: c.ref }) : "", due: c.due ? t("wa_due", { d: fmtDate(c.due, true) }) : "",
     valid: c.expiresAt ? t("wa_valid", { d: fmtDateTime(c.expiresAt) }) : "",
     link: c.link ? t("wa_link", { l: c.link }) : ""

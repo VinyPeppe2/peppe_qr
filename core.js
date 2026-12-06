@@ -685,6 +685,47 @@
     return s;
   }
   // Número para wa.me: só dígitos; 10 ou 11 dígitos = Brasil (+55). Vazio se inválido (então o WhatsApp pede o contato).
+  /* Calculadora simples e segura (sem eval): + − × ÷ ( ) e %. «100 − 5%» = 95 (percentual sobre o que vem antes); «50%» sozinho = 0,5. Devolve reais com 2 casas, ou null se a conta for inválida. */
+  function calcExpr(src) {
+    let s = String(src == null ? "" : src).replace(/R\$/gi, "").replace(/[\s\u00a0]/g, "").replace(/[×xX*]/g, "*").replace(/[÷/]/g, "/").replace(/[−–—]/g, "-").replace(/,/g, ".");
+    if (!s || s.length > 80 || !/^[0-9.+\-*/()%]+$/.test(s)) return null;
+    let i = 0, bad = false;
+    const peek = () => s[i];
+    function number() {
+      let j = i; while (j < s.length && /[0-9.]/.test(s[j])) j++;
+      const str = s.slice(i, j); if (!str || (str.match(/\./g) || []).length > 1 || str === ".") { bad = true; return 0; }
+      i = j; return parseFloat(str);
+    }
+    function factor() {
+      if (peek() === "-") { i++; const f = factor(); return { v: -f.v, pct: false, raw: -f.v }; }
+      if (peek() === "+") { i++; return factor(); }
+      let v, lit = false;
+      if (peek() === "(") { i++; v = expr(); if (peek() !== ")") { bad = true; return { v: 0 }; } i++; } else { v = number(); lit = true; }
+      if (peek() === "%") { i++; return { v: v / 100, pct: lit, raw: v }; }
+      return { v, pct: false };
+    }
+    function term() {
+      let a = factor();
+      while (!bad && (peek() === "*" || peek() === "/")) {
+        const op = s[i++], b = factor();
+        if (op === "/" && b.v === 0) { bad = true; return { v: 0 }; }
+        a = { v: op === "*" ? a.v * b.v : a.v / b.v, pct: false };
+      }
+      return a;
+    }
+    function expr() {
+      let a = term().v;
+      while (!bad && (peek() === "+" || peek() === "-")) {
+        const op = s[i++], b = term();
+        const add = b.pct ? a * b.raw / 100 : b.v;
+        a = op === "+" ? a + add : a - add;
+      }
+      return a;
+    }
+    const v = expr();
+    if (bad || i !== s.length || !Number.isFinite(v) || Math.abs(v) > 1e9) return null;
+    return Math.round(v * 100) / 100;
+  }
   function waPhone(raw) {
     let d = String(raw || "").replace(/\D/g, "");
     if (d.length === 10 || d.length === 11) d = "55" + d;
@@ -1975,7 +2016,7 @@
     INV_CAP, INV_KINDS, invKey, splitDelimited, parseExpected, inventoryReport, inventoryLookup, inventoryCsv,
     BATCH_CAP, batchKey, newBatch, batchAdd, batchRows, batchSummary, isProduct, isPay, csvSafe, toCsv, batchToCsv,
     SHORTENERS, BRANDS, brandCheck, analyzeUrl, assess, BANK_SITES, barcodeToLinha, parseWifi, parseVcard, gtinCheck, gtinKind,
-    FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink,
+    calcExpr, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink,
     ymKey, SOBRESCREVE, recKey, conflitoTexto, conflitoPartes, achaFornecedor, fzNorm, PLANO_GRUPOS, PLANO_PADRAO, dreGerencial, dreRalo, curvaABC, planoSugere, planoLista, planoGrupoDe, nfeParcelas, nfceChave, nfceTexto, nfceMatchProdutos, imgQualidade, IMGQ, contasAlertas, contasAlertaTexto, recurringState, cleanRecurring, cleanVoce, stmtNumber, stmtDate, parseStatement, matchStatement, matchContas, maskCpfDisplay, sha256Hex, sha256Bytes, auditAppend, auditVerify, auditHead, e2eInfo, parseReceipt, matchReceipt, normTxt, ocrFixNumbers, ocrFindE2E, ocrVoteE2E, ocrExtract, ocrMerge, ocrPayeeCheck, ocrTextDate, ocrIntAmount, parseMachineReport, STORE_METHODS, cleanStore, storeBalances, storeStockIn, storeCount, storeSell, storeVoid, storeSummary, storeApply, adminOverview, adminStores, reconcileBySector, suggestTermMap, gtinValid, privacyKinds, LOOKUP_HOSTS, lookupQuery, lookupUrl, lookupParse, safeLink, FLOW_ACTIONS, cleanFlows, storeSummaryText, storeReportSpec, fuzzyFind, storeLow, storeCartDesc, reconcileTotals, e2eKey, periodRange, closingSummary, chargesToCsv, fillTemplate, guideDirection, guideBox, guideHint, guideLevel, makeFallback,
     userSlug, nfeCheck, nfeMatch, nfePrice, nfeUnitCost, nfeApply, nfeFmtChave, nfeTitle, nfeGtin,
     BANKS, mod11Boleto, mod10, linhaToBarcode, dueDate, nfeValid, parseBoleto, classify

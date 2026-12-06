@@ -490,7 +490,7 @@ html{overscroll-behavior-y:auto}
 .voce-focus-bar{display:none}
 #voceQuick.voce-focus{position:fixed;inset:0;z-index:15;display:flex;flex-direction:column;background:var(--bg,#f6f7f9);padding:8px 10px calc(8px + env(safe-area-inset-bottom));overflow:hidden}
 #voceQuick.voce-focus>*{flex:none}
-#voceQuick.voce-focus>:not(#voceFocusBar):not(#voceGrid):not(#voceMulti):not(#voceCartBox):not(#voceFreeBox):not(#voceForm):not(#voceNeedPix):not(#voceEmpty){display:none!important}
+#voceQuick.voce-focus>:not(#voceFocusBar):not(#voceGrid):not(#voceMulti):not(#voceCartBox):not(#voceOpt):not(#voceFreeBox):not(#voceForm):not(#voceNeedPix):not(#voceEmpty){display:none!important}
 #voceQuick.voce-focus .voce-focus-bar{display:flex;align-items:center;gap:10px;order:-3;padding:2px 0 6px}
 .voce-focus-bar .grow{flex:1}.voce-focus-tot{font-weight:800;font-size:1.25em}
 #voceQuick.voce-focus #voceFreeBox,#voceQuick.voce-focus #voceForm{order:-2}
@@ -510,3 +510,20 @@ body.solo-voce nav.tabs .tab:not([data-page="voce"]):not([data-page="settings"])
 body.solo-voce .voce-seg{display:none!important}
 body.solo-voce #page-voce .history-head h2{margin:0}
 #voceFocusQty[aria-pressed="true"]{background:var(--accent);color:#fff}
+
+/* ===== ＋ Opções (WhatsApp direto, desconto/acréscimo, calculadora) ===== */
+.voce-opt{border:1px solid var(--line,#d6dde6);border-radius:12px;padding:6px 10px;margin-top:8px;background:var(--card,#fff)}
+.voce-opt summary{cursor:pointer;font-weight:700;padding:10px 0;min-height:44px;display:flex;align-items:center}
+.voce-opt details+details{border-top:1px solid var(--line,#e3e8ef)}
+.calc-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+.calc-keys .ck{min-height:46px;font-size:1.15em;border-radius:10px}
+.cart-adj{color:var(--accent,#0a7d52);font-weight:600}
+#voceQuick.voce-focus #voceOpt{order:2;flex:0 1 auto;max-height:46vh;overflow:auto;margin-top:6px}
+#voceQuick.voce-focus #voceCartBox{order:3}
+#voceQuick.voce-focus #voceOptBtn2{display:none}
+#voceFocusBar button{white-space:nowrap;padding:8px 10px}
+#voceFocusBar>b{font-size:.95em;white-space:nowrap}
+#voceQuick.voce-focus #voceOpt{max-height:34vh}
+#voceQuick.voce-focus .cart-rows{max-height:26vh}
+#voceFocusBar{gap:6px!important}
+@media (max-width:420px){#voceFocusBar>b{font-size:0}#voceFocusBar>b::before{content:"🛒";font-size:1.3rem}#voceFocusBar button{padding:8px 9px}}
