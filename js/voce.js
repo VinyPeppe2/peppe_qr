@@ -15,9 +15,23 @@ let voceMulti = 1, voceUndo = [], voceFocus = false;   // voceFocus: «modo maqu
                                                         // «×N» do próximo toque (como no caixa) e pilha do «desfazer último»
 const voceCartSum = () => voceCart.reduce((a, i) => a + Math.round(i.price * 100) * i.qty, 0) / 100;   // centavos inteiros: sem erro de arredondamento
 function voceCartUndo() { const u = voceUndo.pop(); if (!u) return; const it = voceCart.find(x => x.key === u.key); if (it) it.qty = Math.max(0, it.qty - u.n); voceCart = voceCart.filter(x => x.qty > 0); renderVoce(); }
+const voceQtyHidden = () => settings.hideQty !== false;
+function voceQtyToggle() { settings.hideQty = !voceQtyHidden(); saveSettings(); if (!voceQtyHidden()) voceMulti = 1; const c = $("setHideQty"); if (c) c.checked = voceQtyHidden(); renderVoce(); }
 function voceMultiRender() {
-  const box = $("voceMulti"); if (!box) return; box.classList.toggle("hidden", voceMode !== "cart"); if (voceMode !== "cart") return;
-  box.replaceChildren(el("span", { class: "hint", text: "Quantidade do próximo toque:" }), ...[1, 2, 3, 5, 10].map(n => el("button", { type: "button", class: "multi-chip", "aria-pressed": String(voceMulti === n), text: "×" + n, onclick: () => { voceMulti = n; voceMultiRender(); } })), ...(voceFocus ? [] : [el("button", { id: "voceFocusBtn", type: "button", class: "multi-chip", text: "⛶ Tela cheia", onclick: () => { voceFocus = true; renderVoce(); } })]));
+  const box = $("voceMulti"); if (!box) return; if (voceQtyHidden()) voceMulti = 1;
+  const items = [];
+  if (!voceQtyHidden()) items.push(el("span", { class: "hint", text: "Quantidade do próximo toque:" }), ...[1, 2, 3, 5, 10].map(n => el("button", { type: "button", class: "multi-chip", "aria-pressed": String(voceMulti === n), text: "×" + n, onclick: () => { voceMulti = n; voceMultiRender(); } })));
+  if (!voceFocus) { items.push(el("button", { id: "voceQtyToggle", type: "button", class: "multi-chip", text: voceQtyHidden() ? "Mostrar ×N" : "Ocultar ×N", onclick: voceQtyToggle })); items.push(el("button", { id: "voceFocusBtn", type: "button", class: "multi-chip", text: "⛶ Tela cheia", onclick: () => { voceFocus = true; renderVoce(); } })); }
+  box.replaceChildren(...items); box.classList.toggle("hidden", voceMode !== "cart" || !items.length);
+  const qb = $("voceFocusQty"); qb.textContent = voceQtyHidden() ? "×N" : "×N ✓"; qb.setAttribute("aria-pressed", String(!voceQtyHidden())); qb.title = voceQtyHidden() ? "Mostrar quantidades (×2, ×3…)" : "Ocultar quantidades";
+}
+// «Modo simples»: só a aba Você (já no Somar vários, em tela cheia) e, opcionalmente, sem o botão «Direto»
+function applySimple() {
+  const solo = settings.soloVoce === true, only = solo || settings.hideDirect === true;
+  document.body.classList.toggle("solo-voce", solo);
+  $("voceModeSeg").classList.toggle("hidden", only);
+  if (only && voceMode !== "cart") { voceMode = "cart"; jset("peppe-voce-modo", "cart"); }
+  if (solo) { const q = document.querySelector('[data-vtab="quick"]'); if (q && q.getAttribute("aria-selected") !== "true") q.click(); }
 }
 function voceCartAdd(key, label, price, n) {
   const it = voceCart.find(x => x.key === key);
@@ -27,7 +41,7 @@ function voceCartAdd(key, label, price, n) {
 function voceCartTap(key, label, price) { const n = voceMulti; voceMulti = 1; voceUndo.push({ key, n }); if (voceUndo.length > 50) voceUndo.shift(); voceCartAdd(key, label, price, n); }
 function voceCartDesc() { const d = voceCart.map(i => i.qty + "× " + i.label).join(", "); return d.length > 60 ? d.slice(0, 59) + "…" : d; }
 function voceCartRender() {
-  const box = $("voceCartBox"), on = voceMode === "cart"; if (!on) voceFocus = false; voceMultiRender();
+  applySimple(); const box = $("voceCartBox"), on = voceMode === "cart"; if (!on) voceFocus = false; voceMultiRender();
   $("voceQuick").classList.toggle("voce-focus", voceFocus); document.body.classList.toggle("voce-focus-on", voceFocus); $("voceFocusTot").textContent = fmtMoney(voceCartSum());
   $("voceModeDirect").setAttribute("aria-pressed", String(!on)); $("voceModeCart").setAttribute("aria-pressed", String(on));
   $("voceModeHint").textContent = on ? "Toque nos botões para somar (cada toque = 1). Ajuste as quantidades e cobre tudo de uma vez." : "Um toque no botão já mostra o QR Pix do valor.";
@@ -125,6 +139,7 @@ PeppeGuard.step("voce#1", () => {
   $("voceAddBtn").onclick = voceAdd;
   const setMode = m => { voceMode = m; voceFocus = m === "cart" && settings.cartFocus !== false; jset("peppe-voce-modo", m); renderVoce(); };
   $("voceModeDirect").onclick = () => setMode("direct");
+  $("voceFocusQty").onclick = voceQtyToggle;
   $("voceFocusExit").onclick = () => { voceFocus = false; renderVoce(); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && voceFocus && $("previewModal").classList.contains("hidden") && !document.querySelector(".modal:not(.hidden)")) { voceFocus = false; renderVoce(); } });
   $("voceModeCart").onclick = () => setMode("cart");

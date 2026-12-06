@@ -506,3 +506,7 @@ html{overscroll-behavior-y:auto}
 #voceQuick.voce-focus .cart-total{font-size:1.6em}
 #voceQuick.voce-focus #voceCartPay{min-height:56px;font-size:1.15em;flex:1 1 100%}
 body.voce-focus-on:has(#page-voce:not(.hidden)) nav.tabs,body.voce-focus-on:has(#page-voce:not(.hidden)) .flor-fab,body.voce-focus-on:has(#page-voce:not(.hidden)) .err-bar{display:none!important}
+body.solo-voce nav.tabs .tab:not([data-page="voce"]):not([data-page="settings"]){display:none!important}
+body.solo-voce .voce-seg{display:none!important}
+body.solo-voce #page-voce .history-head h2{margin:0}
+#voceFocusQty[aria-pressed="true"]{background:var(--accent);color:#fff}

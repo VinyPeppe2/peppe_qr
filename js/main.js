@@ -188,6 +188,7 @@ PeppeGuard.step("inicio:camera", () => setCamUi(false));
 });
 
 const startAction = new URLSearchParams(location.search).get("action");
+PeppeGuard.step("main:simples", () => { if (settings.soloVoce === true) { applySimple(); if (settings.cartFocus !== false) voceFocus = true; renderVoce(); if (C.pageEnabled("voce", settings.features)) go("voce"); } });
 PeppeGuard.step("main#7", () => {
 if (startAction && PAGES.includes(startAction)) go(startAction);
 });
