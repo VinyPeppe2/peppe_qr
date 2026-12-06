@@ -54,6 +54,7 @@ function receiptSpec(c) {
   if (pr) items.push({ label: t("rc_proof"), value: pr.e2e });
   if (c.receiptCode) items.push({ label: t("rc_code"), value: c.receiptCode });
   if (c.ref) items.push({ label: t("rc_ref"), value: c.ref });
+  if (c.obs) items.push({ label: "Observações", value: c.obs });
   items.push({ label: t("rc_date"), value: when.toLocaleString(LANGTAG[lang]) });
   return { meta: { title: t("rc_title"), subject: "Leitor QR - Peppe" },
     footer: { left: "Leitor QR - Peppe v" + APP_VERSION, disclaimer: t("rc_disclaimer"), page: t("pdf_page", { p: "{p}", n: "{n}" }) },

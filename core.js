@@ -659,6 +659,7 @@
       code: /^[A-Z0-9]{2,4}-\d{4}-\d{3,4}$/.test(String(o.code || "")) ? String(o.code) : "",
       expiresAt: [6, 12, 24].includes(Number(o.validityHours)) ? new Date(n.getTime() + Number(o.validityHours) * 3600000).toISOString() : "",
       payload: String(o.payload || ""),
+      obs: String(o.obs || "").slice(0, 400), obsWa: o.obsWa === true,
       received: false, receivedAt: ""
     };
   }
@@ -726,6 +727,20 @@
     if (bad || i !== s.length || !Number.isFinite(v) || Math.abs(v) > 1e9) return null;
     return Math.round(v * 100) / 100;
   }
+  /* Atalhos de desconto/acréscimo configuráveis: «À vista -5; Fiel -10; Taxa +3». Cada item: nome opcional + percentual com sinal. */
+  const ADJ_DEFAULT = [{ l: "", p: -5 }, { l: "", p: -10 }, { l: "", p: 10 }];
+  function parseAdjPresets(str) {
+    const out = [];
+    String(str == null ? "" : str).split(/[;\n]+/).forEach(part => {
+      const m = part.trim().replace(/[−–—]/g, "-").match(/^(.*?)\s*([+-]?)\s*(\d+(?:[.,]\d+)?)\s*%?$/); if (!m) return;
+      const v = parseFloat(m[3].replace(",", ".")); if (!(v > 0) || v > 100) return;
+      const label = m[1].replace(/[^\p{L}\p{N} ._()-]/gu, "").trim().slice(0, 18);
+      const sign = m[2] === "+" ? 1 : m[2] === "-" ? -1 : (label ? -1 : 0); if (!sign) return;   // «5» sem sinal e sem nome é ambíguo: ignora
+      out.push({ l: label, p: sign * v });
+    });
+    return out.slice(0, 6);
+  }
+  const adjPresetsText = list => (list || []).map(x => (x.l ? x.l + " " : "") + (x.p > 0 ? "+" : "-") + String(Math.abs(x.p)).replace(".", ",")).join("; ");
   function waPhone(raw) {
     let d = String(raw || "").replace(/\D/g, "");
     if (d.length === 10 || d.length === 11) d = "55" + d;
@@ -932,6 +947,7 @@
     (list || []).forEach(c => {
       const t0 = new Date(c.ts).getTime(); if (!Number.isFinite(t0) || t0 < a.getTime() || t0 >= b.getTime()) return;
       if (!(Number(c.amount) > 0)) return;                                   // cobrança sem valor não tem o que conferir
+      if (c.cancelled) return;                                               // cancelada/substituída: não é mais esperada no banco
       const state = c.received ? "recebido" : (c.proofIds && c.proofIds.length) ? "foto" : "pendente";
       if (onlyPending && c.received) return;
       rows.push({ id: c.id, ts: c.ts, code: c.code || "", ref: c.ref || "", amount: round2(Number(c.amount)), client: c.client || "", desc: c.desc || "", itens: Array.isArray(c.rodada) && c.rodada.length ? c.rodada.map(i => i.qty + "× " + i.label).join(", ") : "", state, receivedAt: c.received ? (c.receivedAt || "") : "", fotos: (c.proofIds || []).length });
@@ -940,6 +956,40 @@
     rows.forEach((r, i) => { r.n = i + 1; });
     const sum = f => round2(rows.filter(f).reduce((s, r) => s + r.amount, 0));
     return { rows, total: sum(() => true), recebido: sum(r => r.state === "recebido"), pendente: sum(r => r.state !== "recebido"), nPend: rows.filter(r => r.state !== "recebido").length, from: a, to: b };
+  }
+
+  /* ---------- Vendas: lista completa (com cancelamento/devolução) e painel ---------- */
+  const saleStatus = c => c.cancelled ? "cancelada" : (c.refund && Number(c.refund.amount) > 0) ? (Number(c.refund.amount) >= Number(c.amount) ? "devolvida" : "devolvida_parcial") : c.received ? "recebida" : (c.proofIds && c.proofIds.length) ? "foto" : "pendente";
+  const saleItems = c => Array.isArray(c.rodada) ? c.rodada.filter(i => i && Number(i.price) > 0) : [];
+  function salesList(list, now, kind) {
+    const [a, b] = periodRange(kind, now), rows = [];
+    (list || []).forEach(c => {
+      const t0 = new Date(c.ts).getTime(); if (!Number.isFinite(t0) || t0 < a.getTime() || t0 >= b.getTime() || !(Number(c.amount) > 0)) return;
+      const its = saleItems(c);
+      rows.push({ id: c.id, ts: c.ts, amount: round2(Number(c.amount)), status: saleStatus(c), code: c.code || "", desc: c.desc || "", itens: its.length ? its.map(i => i.qty + "× " + i.label).join(", ") : (c.desc || ""), obs: c.obs || "", phone: c.phone || "", refund: c.refund ? round2(Number(c.refund.amount) || 0) : 0, reason: (c.refund && c.refund.reason) || (c.cancelled && c.cancelled.reason) || "", editable: !c.received && !c.cancelled });
+    });
+    rows.sort((x, y) => String(y.ts).localeCompare(String(x.ts)));
+    return { rows, from: a, to: b };
+  }
+  /* Painel: cartões, linha do tempo (acumulado vendido x recebido), itens mais vendidos e situação. Canceladas ficam de fora; devolução abate do líquido. */
+  function salesDash(list, now, kind) {
+    const [a, b] = periodRange(kind, now), cs = (list || []).filter(c => { const t0 = new Date(c.ts).getTime(); return Number.isFinite(t0) && t0 >= a.getTime() && t0 < b.getTime() && Number(c.amount) > 0 && !c.cancelled; });
+    const sum = f => round2(cs.filter(f).reduce((s, c) => s + Number(c.amount), 0));
+    const refunds = round2(cs.reduce((s, c) => s + (c.refund ? Number(c.refund.amount) || 0 : 0), 0));
+    const total = sum(() => true), recebido = sum(c => c.received), n = cs.length;
+    const cards = { n, total, recebido, pendente: round2(total - recebido), devolvido: refunds, liquido: round2(recebido - refunds), ticket: n ? round2(total / n) : 0, nCancel: (list || []).filter(c => c.cancelled && new Date(c.ts).getTime() >= a.getTime() && new Date(c.ts).getTime() < b.getTime()).length };
+    // linha do tempo: por hora (dia) ou por dia (semana/mês); só do primeiro ao último balde com movimento
+    const byHour = kind !== "week" && kind !== "month", key = c => { const d = new Date(c.ts); return byHour ? d.getHours() : Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - a.getTime()) / 86400000); };
+    const size = byHour ? 24 : Math.round((b.getTime() - a.getTime()) / 86400000), V = new Array(size).fill(0), R = new Array(size).fill(0);
+    cs.forEach(c => { const k = key(c); if (k >= 0 && k < size) { V[k] += Number(c.amount); if (c.received) R[k] += Number(c.amount) - (c.refund ? Number(c.refund.amount) || 0 : 0); } });
+    let lo = V.findIndex(x => x > 0), hi = V.length - 1 - [...V].reverse().findIndex(x => x > 0); if (lo < 0) { lo = 0; hi = Math.min(size - 1, 5); }
+    const pts = []; let cv = 0, cr = 0;
+    for (let i = 0; i < size; i++) { cv += V[i]; cr += R[i]; if (i >= lo && i <= hi) pts.push({ label: byHour ? String(i).padStart(2, "0") + "h" : String(new Date(a.getTime() + i * 86400000).getDate()).padStart(2, "0") + "/" + String(new Date(a.getTime() + i * 86400000).getMonth() + 1).padStart(2, "0"), vendido: round2(cv), recebido: round2(cr), bucket: round2(V[i]) }); }
+    const map = new Map();
+    cs.forEach(c => { const its = saleItems(c); (its.length ? its : [{ label: c.desc || "Venda", qty: 1, price: c.amount }]).forEach(i => { const k = String(i.label).slice(0, 24), o = map.get(k) || { label: k, qty: 0, total: 0 }; o.qty += Number(i.qty) || 1; o.total += (Number(i.qty) || 1) * Number(i.price); map.set(k, o); }); });
+    const items = [...map.values()].map(o => ({ label: o.label, qty: o.qty, total: round2(o.total) })).sort((x, y) => y.total - x.total || x.label.localeCompare(y.label)).slice(0, 6);
+    const status = [{ k: "recebido", v: round2(recebido - refunds) }, { k: "pendente", v: cards.pendente }, { k: "devolvido", v: refunds }].filter(x => x.v > 0);
+    return { cards, timeline: pts, items, status, from: a, to: b };
   }
 
   function chargesToCsv(list, now) {
@@ -2016,7 +2066,7 @@
     INV_CAP, INV_KINDS, invKey, splitDelimited, parseExpected, inventoryReport, inventoryLookup, inventoryCsv,
     BATCH_CAP, batchKey, newBatch, batchAdd, batchRows, batchSummary, isProduct, isPay, csvSafe, toCsv, batchToCsv,
     SHORTENERS, BRANDS, brandCheck, analyzeUrl, assess, BANK_SITES, barcodeToLinha, parseWifi, parseVcard, gtinCheck, gtinKind,
-    calcExpr, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink,
+    salesList, salesDash, saleStatus, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink,
     ymKey, SOBRESCREVE, recKey, conflitoTexto, conflitoPartes, achaFornecedor, fzNorm, PLANO_GRUPOS, PLANO_PADRAO, dreGerencial, dreRalo, curvaABC, planoSugere, planoLista, planoGrupoDe, nfeParcelas, nfceChave, nfceTexto, nfceMatchProdutos, imgQualidade, IMGQ, contasAlertas, contasAlertaTexto, recurringState, cleanRecurring, cleanVoce, stmtNumber, stmtDate, parseStatement, matchStatement, matchContas, maskCpfDisplay, sha256Hex, sha256Bytes, auditAppend, auditVerify, auditHead, e2eInfo, parseReceipt, matchReceipt, normTxt, ocrFixNumbers, ocrFindE2E, ocrVoteE2E, ocrExtract, ocrMerge, ocrPayeeCheck, ocrTextDate, ocrIntAmount, parseMachineReport, STORE_METHODS, cleanStore, storeBalances, storeStockIn, storeCount, storeSell, storeVoid, storeSummary, storeApply, adminOverview, adminStores, reconcileBySector, suggestTermMap, gtinValid, privacyKinds, LOOKUP_HOSTS, lookupQuery, lookupUrl, lookupParse, safeLink, FLOW_ACTIONS, cleanFlows, storeSummaryText, storeReportSpec, fuzzyFind, storeLow, storeCartDesc, reconcileTotals, e2eKey, periodRange, closingSummary, chargesToCsv, fillTemplate, guideDirection, guideBox, guideHint, guideLevel, makeFallback,
     userSlug, nfeCheck, nfeMatch, nfePrice, nfeUnitCost, nfeApply, nfeFmtChave, nfeTitle, nfeGtin,
     BANKS, mod11Boleto, mod10, linhaToBarcode, dueDate, nfeValid, parseBoleto, classify

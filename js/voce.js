@@ -11,7 +11,7 @@ const VOCE_MAX = 24;   // botões de valor que o dono pode criar
 let voceEdit = false, voceCur = null;
 let voceMode = jget("peppe-voce-modo", "direct") === "cart" ? "cart" : "direct";   // «direto»: 1 toque = QR; «somar vários»: caixa de supermercado
 let voceCart = [];                                                                        // [{ key, label, price, qty }]
-let voceMulti = 1, voceUndo = [], voceFocus = false, voceOptOpen = false;   // voceFocus: «modo maquininha» (tela cheia) do Somar vários
+let voceMulti = 1, voceUndo = [], voceFocus = false, voceTool = "", voceEditing = "";   // voceFocus: «modo maquininha» (tela cheia) do Somar vários
                                                         // «×N» do próximo toque (como no caixa) e pilha do «desfazer último»
 // Ajuste (desconto/acréscimo em %) acompanha o subtotal dos produtos; em R$ fica fixo. Centavos inteiros: sem erro de arredondamento.
 function voceAdjFix() { const sub = voceCart.reduce((a, i) => a + (i.adj ? 0 : Math.round(i.price * 100) * i.qty), 0); voceCart.forEach(i => { if (i.adj && i.pct != null) i.price = Math.round(sub * i.pct / 100) / 100; }); }
@@ -23,7 +23,7 @@ function voceMultiRender() {
   const box = $("voceMulti"); if (!box) return; if (voceQtyHidden()) voceMulti = 1;
   const items = [];
   if (!voceQtyHidden()) items.push(el("span", { class: "hint", text: "Quantidade do próximo toque:" }), ...[1, 2, 3, 5, 10].map(n => el("button", { type: "button", class: "multi-chip", "aria-pressed": String(voceMulti === n), text: "×" + n, onclick: () => { voceMulti = n; voceMultiRender(); } })));
-  if (!voceFocus) { items.push(el("button", { id: "voceQtyToggle", type: "button", class: "multi-chip", text: voceQtyHidden() ? "Mostrar ×N" : "Ocultar ×N", onclick: voceQtyToggle })); items.push(el("button", { id: "voceOptBtn2", type: "button", class: "multi-chip", text: "＋ Opções", onclick: () => { voceOptOpen = !voceOptOpen; renderVoce(); } })); items.push(el("button", { id: "voceFocusBtn", type: "button", class: "multi-chip", text: "⛶ Tela cheia", onclick: () => { voceFocus = true; renderVoce(); } })); }
+  if (!voceFocus) { items.push(el("button", { id: "voceQtyToggle", type: "button", class: "multi-chip", text: voceQtyHidden() ? "Mostrar ×N" : "Ocultar ×N", onclick: voceQtyToggle })); items.push(el("button", { id: "voceFocusBtn", type: "button", class: "multi-chip", text: "⛶ Tela cheia", onclick: () => { voceFocus = true; renderVoce(); } })); }
   box.replaceChildren(...items); box.classList.toggle("hidden", voceMode !== "cart" || !items.length);
   const qb = $("voceFocusQty"); qb.textContent = voceQtyHidden() ? "×N" : "×N ✓"; qb.setAttribute("aria-pressed", String(!voceQtyHidden())); qb.title = voceQtyHidden() ? "Mostrar quantidades (×2, ×3…)" : "Ocultar quantidades";
 }
@@ -41,13 +41,13 @@ function voceCartAdd(key, label, price, n) {
   voceCart = voceCart.filter(x => x.qty > 0); if (!voceCart.some(x => !x.adj)) voceCart = []; renderVoce();   // ajuste sozinho não existe: sem produto, some
 }
 // Opções: desconto/acréscimo como linha da conta (uma só por venda), calculadora e WhatsApp direto
-function voceAdjSet(sign, mode, val) {
+function voceAdjSet(sign, mode, val, lab) {
   const v = Math.abs(Number(val)); if (!(v > 0)) { toast("Digite um valor maior que zero."); return false; }
   if (!voceCart.some(x => !x.adj)) { toast("Some algum produto antes de aplicar desconto ou acréscimo."); return false; }
   const s = sign < 0 ? -1 : 1, nome = s < 0 ? "Desconto" : "Acréscimo", num = String(v).replace(".", ",");
   if (mode === "p" && v > 100) { toast("Percentual acima de 100%."); return false; }
   voceCart = voceCart.filter(x => !x.adj);
-  const it = { key: "adj", label: mode === "p" ? nome + " " + num + "%" : nome, price: mode === "p" ? 0 : s * v, qty: 1, adj: true, pct: mode === "p" ? s * v : null };
+  const base = lab ? lab : nome, it = { key: "adj", label: mode === "p" ? base + " " + num + "%" : base, price: mode === "p" ? 0 : s * v, qty: 1, adj: true, pct: mode === "p" ? s * v : null };
   voceCart.push(it);
   if (voceCartSum() <= 0) { voceCart = voceCart.filter(x => !x.adj); toast("O desconto não pode zerar a conta."); renderVoce(); return false; }
   voceUndo = []; renderVoce(); return true;
@@ -58,20 +58,48 @@ function voceWaRecentRender() {
   box.replaceChildren(...list.map(n => el("button", { type: "button", class: "small", text: C.phoneMask(n), onclick: () => { $("voceWaNum").value = C.phoneMask(n); voceWaDigits = n; } })));
 }
 function voceWaRemember(n) { if (!C.waPhone(n)) return; const l = (Array.isArray(settings.waRecent) ? settings.waRecent : []).filter(x => x !== n); l.unshift(n); settings.waRecent = l.slice(0, 5); saveSettings(); }
-function voceCalcShow() {
-  const raw = $("voceCalc").value, v = raw ? C.calcExpr(raw) : null;
-  $("voceCalcOut").textContent = !raw ? "" : v === null ? "…" : "= " + fmtMoney(v); return v;
+let voceNotes = [], voceNotesWa = false;   // memória de cálculo da venda atual (vira observação da cobrança)
+function voceAdjPresetsRender() {
+  const list = C.parseAdjPresets(settings.adjPresets) ; const use = list.length ? list : C.ADJ_DEFAULT;
+  $("voceAdjPresets").replaceChildren(...use.map(x => el("button", { type: "button", class: "small", text: (x.l ? x.l + " " : "") + (x.p > 0 ? "+" : "−") + String(Math.abs(x.p)).replace(".", ",") + "%", onclick: () => voceAdjSet(x.p, "p", Math.abs(x.p), x.l) })), el("button", { id: "voceAdjOff", type: "button", class: "small", text: "Tirar ajuste", onclick: () => { voceCart = voceCart.filter(i => !i.adj); renderVoce(); } }));
+}
+// Fileira de ícones (📱 🏷️ 🧮 🧾): cada um abre só a sua ferramenta, uma por vez; as marcas mostram o que está ativo
+function voceToolsRender(on) {
+  const adj = voceCart.find(i => i.adj), valid = !!C.waPhone(voceWaDigits);
+  $("voceTools").classList.toggle("hidden", !on); $("voceOpt").classList.toggle("hidden", !(on && voceTool));
+  $("voceOptWa").classList.toggle("hidden", voceTool !== "wa"); $("voceOptAdj").classList.toggle("hidden", voceTool !== "adj");
+  $("voceToolWa").setAttribute("aria-expanded", String(voceTool === "wa")); $("voceToolAdj").setAttribute("aria-expanded", String(voceTool === "adj"));
+  $("voceToolWa").classList.toggle("on", valid); $("voceToolAdj").classList.toggle("on", !!adj); $("voceToolCalc").classList.toggle("on", voceNotes.length > 0);
+  $("voceBadgeWa").textContent = valid ? "●" : ""; $("voceBadgeAdj").textContent = adj ? (adj.pct != null ? (adj.pct > 0 ? "+" : "−") + Math.abs(adj.pct).toString().replace(".", ",") + "%" : (adj.price > 0 ? "+" : "−") + "R$") : ""; $("voceBadgeCalc").textContent = voceNotes.length ? String(voceNotes.length) : "";
+}
+function calcShow() {
+  const raw = $("calcIn").value.trim(), v = raw ? C.calcExpr(raw) : null;
+  $("calcOut").textContent = !raw ? "" : v === null ? "…" : "= " + fmtMoney(v); return v;
+}
+function calcMemRender() {
+  $("calcMem").replaceChildren(...voceNotes.map(n => el("div", { class: "hint", text: n })));
+}
+function calcOpen() {
+  $("calcWa").checked = voceNotesWa || settings.waObs === true; calcMemRender(); $("calcModal").classList.remove("hidden"); $("calcIn").focus(); calcShow();
+}
+function calcClose() { $("calcModal").classList.add("hidden"); }
+function calcEnter() {   // Enter: calcula, guarda a linha na memória e deixa o resultado no campo para continuar a conta
+  const raw = $("calcIn").value.trim(), v = calcShow(); if (!raw) return null; if (v === null) { toast("Conta inválida."); return null; }
+  const line = raw.replace(/\s+/g, " ") + " = " + fmtMoney(v);
+  if (voceNotes[voceNotes.length - 1] !== line) { voceNotes.push(line); voceNotes = voceNotes.slice(-8); }
+  calcMemRender(); $("calcIn").value = String(v).replace(".", ","); calcShow(); return v;
 }
 function voceCartTap(key, label, price) { const n = voceMulti; voceMulti = 1; voceUndo.push({ key, n }); if (voceUndo.length > 50) voceUndo.shift(); voceCartAdd(key, label, price, n); }
 function voceCartDesc() { const d = voceCart.map(i => i.qty + "× " + i.label).join(", "); return d.length > 60 ? d.slice(0, 59) + "…" : d; }
 function voceCartRender() {
-  applySimple(); const box = $("voceCartBox"), on = voceMode === "cart"; if (!on) { voceFocus = false; voceOptOpen = false; } voceMultiRender();
-  $("voceOpt").classList.toggle("hidden", !(on && voceOptOpen)); $("voceOptBtn").setAttribute("aria-expanded", String(on && voceOptOpen));
+  applySimple(); const box = $("voceCartBox"), on = voceMode === "cart"; if (!on) { voceFocus = false; voceTool = ""; } voceMultiRender();
+  $("voceFreeAdd").classList.toggle("hidden", !on); voceToolsRender(on);
   $("voceQuick").classList.toggle("voce-focus", voceFocus); document.body.classList.toggle("voce-focus-on", voceFocus); $("voceFocusTot").textContent = fmtMoney(voceCartSum());
   $("voceModeDirect").setAttribute("aria-pressed", String(!on)); $("voceModeCart").setAttribute("aria-pressed", String(on));
   $("voceModeHint").textContent = on ? "Toque nos botões para somar (cada toque = 1). Ajuste as quantidades e cobre tudo de uma vez." : "Um toque no botão já mostra o QR Pix do valor.";
   box.classList.toggle("hidden", !on || !voceCart.length); if (!on || !voceCart.length) { box.replaceChildren(); return; }
-  box.replaceChildren(el("div", { class: "cart-rows" }, ...voceCart.map(i => i.adj ? el("div", { class: "cart-row cart-adj" },
+  const editBar = voceEditing ? [el("div", { class: "edit-bar" }, el("span", { class: "grow", text: "✏️ Editando uma venda: ao cobrar, gera um novo Pix e marca o antigo como substituído." }), el("button", { type: "button", class: "small", text: "Cancelar edição", onclick: () => { voceEditing = ""; voceCart = []; voceUndo = []; voceNotes = []; voceNotesWa = false; voceWaDigits = ""; $("voceWaNum").value = ""; renderVoce(); } }))] : [];
+  box.replaceChildren(...editBar, el("div", { class: "cart-rows" }, ...voceCart.map(i => i.adj ? el("div", { class: "cart-row cart-adj" },
     el("span", { class: "grow", text: i.label }),
     el("button", { type: "button", "aria-label": "Tirar " + i.label, text: "✕", onclick: () => { voceCart = voceCart.filter(x => !x.adj); renderVoce(); } }),
     el("b", { text: (i.price < 0 ? "−" : "+") + fmtMoney(Math.abs(i.price)) })) : el("div", { class: "cart-row" },
@@ -81,14 +109,17 @@ function voceCartRender() {
     el("button", { type: "button", "aria-label": "Mais um " + i.label, text: "+", onclick: () => voceCartAdd(i.key, i.label, i.price, 1) }),
     el("b", { text: fmtMoney(i.price * i.qty) })))),
     el("div", { class: "cart-total" }, el("span", { text: "Total" }), el("span", { id: "voceCartTotal", text: fmtMoney(voceCartSum()) })),
-    el("div", { class: "actions" }, el("button", { id: "voceCartPay", class: "primary", type: "button", text: "Cobrar " + fmtMoney(voceCartSum()), onclick: voceCartPay }), el("button", { id: "voceCartUndo", type: "button", text: "↶ Desfazer último", onclick: voceCartUndo }), el("button", { id: "voceCartClear", type: "button", text: "Limpar", onclick: () => { voceCart = []; voceUndo = []; renderVoce(); } })));
+    el("div", { class: "actions" }, el("button", { id: "voceCartPay", class: "primary", type: "button", text: "Cobrar " + fmtMoney(voceCartSum()), onclick: voceCartPay }), el("button", { id: "voceCartUndo", type: "button", text: "↶ Desfazer último", onclick: voceCartUndo }), el("button", { id: "voceCartClear", type: "button", text: "Limpar", onclick: () => { voceCart = []; voceUndo = []; voceNotes = []; voceNotesWa = false; voceEditing = ""; renderVoce(); } })));
   { const cr = box.querySelector(".cart-rows"); if (cr) cr.scrollTop = cr.scrollHeight; }   // a última linha (ex.: desconto) sempre aparece
 }
 function voceCartPay() {
   if (!voceCart.length) return;
   if (!(typeof pixProfile !== "undefined" && pixProfile)) { toast(t("voce_need_pix")); voceFocus = false; renderVoce(); go("pix"); return; }
   const tot = voceCartSum(); if (!(tot > 0)) { toast("O total precisa ser maior que zero."); return; }
-  if (voceCharge({ desc: voceCartDesc(), items: voceCart.map(i => ({ label: i.label, qty: i.qty, price: i.price })) }, tot)) { voceCart = []; voceUndo = []; renderVoce(); }
+  if (voceCharge({ desc: voceCartDesc(), items: voceCart.map(i => ({ label: i.label, qty: i.qty, price: i.price })), obs: voceNotes.slice(), obsWa: voceNotesWa }, tot)) {
+    if (voceEditing) { const old = charges.find(x => x.id === voceEditing); if (old && !old.received && voceCur && old !== voceCur) { old.cancelled = { at: new Date().toISOString(), reason: "Substituída por nova cobrança", by: voceCur.id }; old.dirty = true; saveCharges(); if (typeof auditLog === "function") auditLog("sale_replace", old, "→ " + voceCur.id); } voceEditing = ""; }
+    voceCart = []; voceUndo = []; voceNotes = []; voceNotesWa = false; renderVoce();
+  }
 }
 const saveVoce = () => jset("peppe-voce", voceBtns);
 
@@ -140,6 +171,8 @@ function voceCharge(b, amount) {
     made.rodada = (b.items || [{ label: b.label || b.desc || "Venda", qty: 1, price: amount }]).map(i => ({ label: String(i.label || "").slice(0, 24), qty: Math.max(1, i.qty | 0), price: Number(i.price) || 0 })).slice(0, 24);
     if (typeof syncEmit === "function") syncEmit("rodada", { chargeId: made.id, code: made.code || "", total: made.amount, items: made.rodada, seller: (typeof sellerName === "function" ? sellerName() : "") });
   } catch (e) { PeppeGuard.log("voce:rodada", e); }
+  if (b.obs && b.obs.length) { made.obs = b.obs.join("\n").slice(0, 400); made.obsWa = b.obsWa === true; made.dirty = true; }
+  saveCharges();
   voceCur = made; $("voceFreeBox").classList.add("hidden");
   openVoceQr(made);
   if (voceWaDigits && C.waPhone(voceWaDigits)) {   // «＋ Opções»: o cliente não está nos contatos → abre a mensagem já para o número digitado
@@ -175,21 +208,30 @@ PeppeGuard.step("voce#1", () => {
   const setMode = m => { voceMode = m; voceFocus = m === "cart" && settings.cartFocus !== false; jset("peppe-voce-modo", m); renderVoce(); };
   $("voceModeDirect").onclick = () => setMode("direct");
   $("voceFocusQty").onclick = voceQtyToggle;
-  const optToggle = () => { voceOptOpen = !voceOptOpen; renderVoce(); }; $("voceOptBtn").onclick = optToggle;
+  const toolToggle = k => () => { voceTool = voceTool === k ? "" : k; renderVoce(); if (voceTool === "wa") $("voceWaNum").focus(); if (voceTool === "adj") $("voceAdjVal").focus(); };
+  $("voceToolWa").onclick = toolToggle("wa"); $("voceToolAdj").onclick = toolToggle("adj");
+  $("voceToolCalc").onclick = () => calcOpen(); $("voceToolSales").onclick = () => { if (typeof salesOpen === "function") salesOpen("list"); };
   $("voceWaNum").oninput = e => { const d = e.target.value.replace(/\D/g, ""); voceWaDigits = d; e.target.value = C.phoneMask(d); };
   $("voceWaClear").onclick = () => { voceWaDigits = ""; $("voceWaNum").value = ""; };
-  document.querySelectorAll("[data-adj]").forEach(b => b.onclick = () => { const p = Number(b.dataset.adj); voceAdjSet(p, "p", Math.abs(p)); });
-  document.querySelectorAll("[data-adjc]").forEach(b => b.onclick = () => { const [s, m] = b.dataset.adjc; const raw = Number(String($("voceAdjVal").value).replace(/[^\d,.]/g, "").replace(",", ".")); if (voceAdjSet(s === "-" ? -1 : 1, m, raw)) $("voceAdjVal").value = ""; });
-  $("voceAdjOff").onclick = () => { voceCart = voceCart.filter(x => !x.adj); renderVoce(); };
-  document.querySelectorAll(".ck[data-k]").forEach(b => b.onclick = () => { const k = b.dataset.k, inp = $("voceCalc"); if (k === "C") inp.value = ""; else if (k === "⌫") inp.value = inp.value.slice(0, -1); else if (inp.value.length < 60) inp.value += k; voceCalcShow(); });
-  $("voceCalcEq").onclick = () => { const v = voceCalcShow(); if (v === null) { toast("Conta inválida."); return; } $("voceCalc").value = String(v).replace(".", ","); voceCalcShow(); };
-  $("voceCalcUse").onclick = () => { const v = voceCalcShow(); if (v === null || !(v > 0)) { toast("Faça uma conta com resultado maior que zero."); return; } voceCartAdd("calc" + Date.now(), "Valor calculado", v, 1); $("voceCalc").value = ""; voceCalcShow(); };
+  document.querySelectorAll("[data-adjc]").forEach(b => b.onclick = () => { const [sg, m] = b.dataset.adjc; const raw = Number(String($("voceAdjVal").value).replace(/[^\d,.]/g, "").replace(",", ".")); if (voceAdjSet(sg === "-" ? -1 : 1, m, raw)) $("voceAdjVal").value = ""; });
+  voceAdjPresetsRender();
+  $("calcClose").onclick = calcClose;
+  $("calcModal").addEventListener("click", e => { if (e.target === $("calcModal")) calcClose(); });
+  $("calcIn").oninput = calcShow;
+  $("calcIn").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); calcEnter(); } else if (e.key === "Escape") calcClose(); };
+  const ops = ["+", "−", "×", "÷", "(", ")", "%"]; $("calcOps").replaceChildren(...ops.map(k => el("button", { type: "button", class: "ck", text: k, "aria-label": "Inserir " + k, onmousedown: e => e.preventDefault(), onclick: () => { const i = $("calcIn"), a = i.selectionStart == null ? i.value.length : i.selectionStart, z = i.selectionEnd == null ? a : i.selectionEnd; i.value = i.value.slice(0, a) + k + i.value.slice(z); i.focus(); try { i.setSelectionRange(a + 1, a + 1); } catch { /* sem seleção */ } calcShow(); } })));
+  $("calcClear").onclick = () => { $("calcIn").value = ""; calcShow(); $("calcIn").focus(); };
+  $("calcMemClear").onclick = () => { voceNotes = []; calcMemRender(); $("calcIn").focus(); };
+  $("calcUse").onclick = () => { const v = calcEnter(); if (v === null) return; if (!(v > 0)) { toast("O resultado precisa ser maior que zero."); return; } voceNotesWa = $("calcWa").checked; voceCartAdd("calc" + Date.now(), "Valor calculado", v, 1); $("calcIn").value = ""; calcShow(); calcClose(); };
   voceWaRecentRender();
   $("voceFocusExit").onclick = () => { voceFocus = false; renderVoce(); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && voceFocus && $("previewModal").classList.contains("hidden") && !document.querySelector(".modal:not(.hidden)")) { voceFocus = false; renderVoce(); } });
   $("voceModeCart").onclick = () => setMode("cart");
-  $("voceFreeGo").onclick = () => { const a = C.moneyParse($("voceFreeAmount").value); if (!a) { toast(t("pix_need_amount")); return; }
-    if (voceMode === "cart") { voceCartAdd("free-" + Date.now(), voceFreeBtn && voceFreeBtn.id !== "free" ? voceFreeBtn.label : "Outro valor", a, 1); $("voceFreeBox").classList.add("hidden"); return; } voceCharge(voceFreeBtn || { desc: "" }, a); };
+  const freeVal = () => { const a = C.moneyParse($("voceFreeAmount").value); if (!a) toast(t("pix_need_amount")); return a; };
+  // «Cobrar Pix agora»: só este valor, sem mexer na conta (carrinho) que está sendo montada
+  $("voceFreeGo").onclick = () => { const a = freeVal(); if (a) voceCharge(voceFreeBtn && voceFreeBtn.id !== "free" ? { desc: voceFreeBtn.label } : { desc: "" }, a); };
+  $("voceFreeAdd").onclick = () => { const a = freeVal(); if (!a) return; voceCartAdd("free-" + Date.now(), voceFreeBtn && voceFreeBtn.id !== "free" ? voceFreeBtn.label : "Outro valor", a, 1); $("voceFreeBox").classList.add("hidden"); };
+  $("voceFreeAmount").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("voceFreeGo").click(); } };
   $("voceQrClose").onclick = closeVoceQr;
   $("voceModal").addEventListener("click", e => { if (e.target === $("voceModal")) closeVoceQr(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("voceModal").classList.contains("hidden")) closeVoceQr(); });

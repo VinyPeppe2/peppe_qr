@@ -103,8 +103,9 @@ function waText(c) {
   const first = (c.client || "").trim().split(/\s+/)[0], hello = t("wa_hello", { g: waGreet(), n: first ? ", " + first : "" });
   const lines = waItemsOn(c) ? c.rodada.map(i => "• " + i.qty + "× " + i.label + (c.rodada.length > 1 || i.qty > 1 ? " — " + fmtMoney(i.price * i.qty) : "")).join("\n") : "";
   const lead = waItemsOn(c) ? t("wa_lead_items", { items: lines, amount: fmtMoney(c.amount) }) : t("wa_lead", { amount: fmtMoney(c.amount), desc: c.desc ? t("wa_desc", { x: c.desc }) : "" });
+  const obsTxt = c.obsWa && c.obs ? "\n\n*Cálculo:*\n" + c.obs : "";
   return t("wa_msg", {
-    hello, lead, amount: fmtMoney(c.amount), desc: "", code: c.payload, name: c.name || "", key: c.key || "",
+    hello, lead: lead + obsTxt, amount: fmtMoney(c.amount), desc: "", code: c.payload, name: c.name || "", key: c.key || "",
     ref: c.ref ? t("wa_ref", { r: c.ref }) : "", due: c.due ? t("wa_due", { d: fmtDate(c.due, true) }) : "",
     valid: c.expiresAt ? t("wa_valid", { d: fmtDateTime(c.expiresAt) }) : "",
     link: c.link ? t("wa_link", { l: c.link }) : ""
@@ -221,6 +222,7 @@ function renderCharges() {
     const act = (txt, fn) => el("button", { class: "small", type: "button", text: txt, onclick: fn });
     $("chList").append(el("div", { class: "batch-item charge" },
       el("div", { class: "charge-top" }, el("b", { text: (c.client ? c.client + " · " : "") + (c.desc || t("ch_noname")) }), el("b", { text: fmtMoney(c.amount) })),
+      c.obs ? el("div", { class: "hint charge-obs", text: "🧮 " + c.obs.replace(/\n/g, " · ") }) : null,
       el("div", null, chargeStatus(c), " ", (typeof proofPill === "function" ? proofPill(c) : null), " ", el("span", { class: "hint", text: t("ch_created", { d: new Date(c.ts).toLocaleDateString(LANGTAG[lang]) }) + (c.ref ? " · " + t("ch_ref", { r: c.ref }) : "") + (c.opens ? " · " + t("ch_opened", { n: c.opens }) : "") + (c.bankPaid ? " · " + t("ch_bankpaid") : "") })),
       el("div", { class: "actions" },
         act(t(c.received ? "ch_unmark" : "ch_mark"), () => { c.received = !c.received; c.dirty = true; c.receivedAt = c.received ? new Date().toISOString() : ""; saveCharges(); if (typeof auditLog === "function") { if (c.received) afterReceived(c, "manual"); else auditLog("unmarked", c, ""); } renderCharges(); if (typeof renderClosing === "function") renderClosing(); if (typeof cloudPush === "function") cloudPush(c); }),

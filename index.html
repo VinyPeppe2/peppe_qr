@@ -189,7 +189,7 @@
     </div></div>
   <p class="hint" id="voceBiz"></p>
   <div id="voceQuick">
-  <div id="voceFocusBar" class="voce-focus-bar"><b>🛒 Somar vários</b><span class="grow"></span><span id="voceFocusTot" class="voce-focus-tot"></span><button id="voceOptBtn" type="button" class="small" aria-expanded="false">＋ Opções</button><button id="voceFocusQty" type="button" class="small" aria-pressed="false">×N</button><button id="voceFocusExit" type="button" class="small" aria-label="Sair da tela cheia">✕</button></div>
+  <div id="voceFocusBar" class="voce-focus-bar"><b>🛒 Somar vários</b><span class="grow"></span><span id="voceFocusTot" class="voce-focus-tot"></span><button id="voceFocusQty" type="button" class="small" aria-pressed="false">×N</button><button id="voceFocusExit" type="button" class="small" aria-label="Sair da tela cheia">✕</button></div>
   <div class="actions"><button id="voceEditBtn" class="small" type="button"></button></div>
   <p class="hint" data-i18n="voce_hint"></p>
   <div id="voceNeedPix" class="warn hidden" data-i18n="voce_need_pix"></div>
@@ -199,22 +199,24 @@
   <div id="voceGrid" class="voce-grid"></div>
   <div id="voceMulti" class="row hidden" style="gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center"></div>
   <div id="voceCartBox" class="voce-cart hidden"></div>
-  <div id="voceOpt" class="voce-opt hidden" role="region" aria-label="Opções">
-    <details id="voceOptWa" open><summary>📱 Enviar a cobrança por WhatsApp</summary>
+  <div id="voceTools" class="voce-tools hidden" role="toolbar" aria-label="Ferramentas da venda">
+    <button id="voceToolWa" type="button" class="tool" aria-expanded="false" aria-label="WhatsApp do cliente"><span class="ti">📱</span><span class="tb" id="voceBadgeWa"></span></button>
+    <button id="voceToolAdj" type="button" class="tool" aria-expanded="false" aria-label="Desconto ou acréscimo"><span class="ti">🏷️</span><span class="tb" id="voceBadgeAdj"></span></button>
+    <button id="voceToolCalc" type="button" class="tool" aria-label="Calculadora"><span class="ti">🧮</span><span class="tb" id="voceBadgeCalc"></span></button>
+    <button id="voceToolSales" type="button" class="tool" aria-label="Vendas e painel"><span class="ti">🧾</span><span class="tb"></span></button>
+  </div>
+  <div id="voceOpt" class="voce-opt hidden" role="region" aria-label="Opções da venda">
+    <div id="voceOptWa" class="hidden"><b>📱 Enviar a cobrança por WhatsApp</b>
       <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><input id="voceWaNum" type="tel" inputmode="tel" autocomplete="off" placeholder="(14) 99999-0000" aria-label="WhatsApp do cliente" style="flex:1;min-width:160px"><button id="voceWaClear" type="button" class="small">Limpar</button></div>
       <div id="voceWaRecent" class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"></div>
-      <p class="hint" id="voceWaHint">Ao tocar em «Cobrar», a mensagem já abre para este número (vale só para esta venda). Vazio = número padrão das Configurações.</p></details>
-    <details id="voceOptAdj"><summary>🏷️ Desconto ou acréscimo</summary>
-      <div class="row" style="gap:6px;flex-wrap:wrap"><button type="button" class="small" data-adj="-5">−5%</button><button type="button" class="small" data-adj="-10">−10%</button><button type="button" class="small" data-adj="10">+10%</button><button id="voceAdjOff" type="button" class="small">Tirar ajuste</button></div>
+      <p class="hint" id="voceWaHint">Ao tocar em «Cobrar», a mensagem já abre para este número (vale só para esta venda). Vazio = número padrão das Configurações.</p></div>
+    <div id="voceOptAdj" class="hidden"><b>🏷️ Desconto ou acréscimo</b>
+      <div id="voceAdjPresets" class="row" style="gap:6px;flex-wrap:wrap"></div>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><input id="voceAdjVal" type="text" inputmode="decimal" autocomplete="off" placeholder="valor (ex.: 7 ou 7,50)" aria-label="Valor do ajuste" style="flex:1;min-width:120px"></div>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="small" data-adjc="-p">Desconto %</button><button type="button" class="small" data-adjc="-r">Desconto R$</button><button type="button" class="small" data-adjc="+p">Acréscimo %</button><button type="button" class="small" data-adjc="+r">Acréscimo R$</button></div>
-      <p class="hint">O ajuste entra na conta como uma linha (aparece no Pix, no histórico e na mensagem) e acompanha o total. Não muda o preço cadastrado do produto.</p></details>
-    <details id="voceOptCalc"><summary>🧮 Calculadora</summary>
-      <input id="voceCalc" type="text" readonly aria-label="Conta" placeholder="0" style="width:100%;font-size:1.3em;text-align:right"><div id="voceCalcOut" class="hint" aria-live="polite" style="text-align:right;min-height:1.4em"></div>
-      <div class="calc-keys"><button type="button" class="ck" data-k="7">7</button><button type="button" class="ck" data-k="8">8</button><button type="button" class="ck" data-k="9">9</button><button type="button" class="ck" data-k="÷">÷</button><button type="button" class="ck" data-k="4">4</button><button type="button" class="ck" data-k="5">5</button><button type="button" class="ck" data-k="6">6</button><button type="button" class="ck" data-k="×">×</button><button type="button" class="ck" data-k="1">1</button><button type="button" class="ck" data-k="2">2</button><button type="button" class="ck" data-k="3">3</button><button type="button" class="ck" data-k="−">−</button><button type="button" class="ck" data-k="0">0</button><button type="button" class="ck" data-k=",">,</button><button type="button" class="ck" data-k="%">%</button><button type="button" class="ck" data-k="+">+</button><button type="button" class="ck" data-k="C">C</button><button type="button" class="ck" data-k="⌫" aria-label="Apagar">⌫</button><button type="button" class="ck" data-k="(">(</button><button type="button" class="ck" data-k=")">)</button></div>
-      <div class="row" style="gap:6px;margin-top:6px"><button id="voceCalcEq" type="button" class="small">= Calcular</button><button id="voceCalcUse" type="button" class="primary">Usar como valor da cobrança</button></div></details>
+      <p class="hint">O ajuste entra na conta como uma linha (aparece no Pix, no histórico e na mensagem) e acompanha o total. Não muda o preço cadastrado do produto.</p></div>
   </div>
-  <div id="voceFreeBox" class="field-row hidden"><div class="field"><label for="voceFreeAmount" data-i18n="pix_amount_label"></label><input id="voceFreeAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div><button id="voceFreeGo" class="primary" type="button" data-i18n="voce_gen"></button></div>
+  <div id="voceFreeBox" class="field-row hidden"><div class="field"><label for="voceFreeAmount" data-i18n="pix_amount_label"></label><input id="voceFreeAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div><div class="actions" style="align-self:end"><button id="voceFreeGo" class="primary" type="button">Cobrar Pix agora</button><button id="voceFreeAdd" type="button">＋ Somar à conta</button></div></div>
   <div id="voceForm" class="hidden">
     <div class="field-row"><div class="field"><label for="voceLabel" data-i18n="voce_label"></label><input id="voceLabel" type="text" maxlength="24" autocomplete="off"></div>
     <div class="field"><label for="voceAmount" data-i18n="voce_amount"></label><input id="voceAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div></div>
@@ -604,6 +606,9 @@
       <p class="hint" data-i18n="set_proofquick_desc"></p>
       <label class="check"><input type="checkbox" id="setWaItems"><span data-i18n="set_waitems"></span></label>
       <p class="hint" data-i18n="set_waitems_desc"></p>
+      <div class="field"><label for="setAdjPresets">Atalhos de desconto/acréscimo</label><input id="setAdjPresets" type="text" autocomplete="off" placeholder="À vista -5; Cliente fiel -10; Taxa +3"></div>
+      <p class="hint">Separe por ponto e vírgula. Nome (opcional) + percentual com sinal. Vazio = −5%, −10% e +10%.</p>
+      <label class="check"><input type="checkbox" id="setWaObs"><span>Incluir a conta da calculadora na mensagem do WhatsApp (padrão)</span></label>
       <label class="check"><input type="checkbox" id="setHideQty"><span data-i18n="set_hideqty"></span></label>
       <label class="check"><input type="checkbox" id="setHideDirect"><span data-i18n="set_hidedirect"></span></label>
       <label class="check"><input type="checkbox" id="setSoloVoce"><span data-i18n="set_solovoce"></span></label>
@@ -728,6 +733,39 @@
   <input id="dlgInput" type="text" autocomplete="off">
   <div class="actions"><button id="dlgCancel" type="button"></button><button id="dlgOk" class="primary" type="button"></button></div>
 </div></div>
+<div id="salesModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="salesTitle">
+  <div class="modal-card sales-card">
+    <div class="history-head sales-head"><h2 id="salesTitle" style="margin:0">🧾 Vendas</h2><button id="salesClose" class="small" type="button" aria-label="Fechar" style="width:auto;flex:none">✕</button></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+      <div class="seg" role="tablist" aria-label="Visão"><button id="salesTabList" type="button" role="tab" aria-selected="true">Vendas</button><button id="salesTabDash" type="button" role="tab" aria-selected="false">Painel</button></div>
+      <select id="salesPeriod" aria-label="Período"><option value="day">Hoje</option><option value="week">7 dias</option><option value="month">Mês</option></select>
+    </div>
+    <div id="salesBody" class="sales-body"></div>
+    <p class="hint">Lista gerencial deste aparelho, não é documento fiscal. «Recebido» só vale depois de conferir no extrato do banco. O app não devolve dinheiro: faça o estorno no banco e registre aqui.</p>
+  </div>
+</div>
+<div id="refundModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="refundTitle">
+  <div class="modal-card">
+    <div class="history-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="refundTitle" style="margin:0">Devolução</h2><button id="refundClose" class="small" type="button" aria-label="Fechar" style="width:auto;flex:none">✕</button></div>
+    <p id="refundInfo" class="hint"></p>
+    <div class="field"><label for="refundAmount">Valor devolvido (R$)</label><input id="refundAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div>
+    <div class="field"><label for="refundReason">Motivo</label><input id="refundReason" type="text" list="refundReasons" maxlength="80" autocomplete="off" placeholder="ex.: produto vencido"><datalist id="refundReasons"><option value="Produto vencido"><option value="Produto com defeito"><option value="Troca"><option value="Desistência"><option value="Cobrança errada"></datalist></div>
+    <p class="hint">O app só registra. O dinheiro volta pelo seu banco (Pix de devolução).</p>
+    <div class="actions"><button id="refundCancel" type="button">Voltar</button><button id="refundOk" class="primary" type="button">Registrar devolução</button></div>
+  </div>
+</div>
+<div id="calcModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="calcTitle">
+  <div class="modal-card">
+    <div class="history-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="calcTitle" style="margin:0">🧮 Calculadora</h2><button id="calcClose" class="small" type="button" aria-label="Fechar" style="width:auto;flex:none">✕</button></div>
+    <input id="calcIn" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="ex.: 120 - 5%" aria-label="Conta" style="width:100%;font-size:1.5em;text-align:right">
+    <div id="calcOut" class="calc-out" aria-live="polite"></div>
+    <div id="calcOps" class="calc-ops" role="group" aria-label="Operações"></div>
+    <div id="calcMem" class="calc-mem" aria-label="Memória de cálculo"></div>
+    <label class="check"><input type="checkbox" id="calcWa"><span>Incluir esta conta na mensagem do WhatsApp</span></label>
+    <p class="hint">Enter calcula e guarda a linha na memória. «Usar como valor» soma o resultado na cobrança e a memória vai como observação da venda (aparece no histórico e no recibo).</p>
+    <div class="actions"><button id="calcClear" type="button">Limpar</button><button id="calcMemClear" type="button">Limpar memória</button><button id="calcUse" class="primary" type="button">Usar como valor</button></div>
+  </div>
+</div>
 <div id="previewModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pvTitle">
   <div class="modal-card">
     <div class="history-head"><h2 id="pvTitle" style="margin:0" data-i18n="pv_title"></h2><button id="pvClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
@@ -821,6 +859,7 @@
 <script src="js/clients.js"></script>
 <script src="js/recurring.js"></script>
 <script src="js/voce.js"></script>
+<script src="js/vendas.js"></script>
 <script src="js/loja.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/dialog.js"></script>
