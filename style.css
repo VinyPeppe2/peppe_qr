@@ -485,3 +485,24 @@ input::-ms-reveal,input::-ms-clear{display:none}
 /* a câmera não pode "roubar" o arrastar vertical: um dedo sobre ela rola a página */
 #camWrap,#reader,#reader video,#guide{touch-action:pan-y pinch-zoom}
 html{overscroll-behavior-y:auto}
+
+/* ===== Somar vários em tela cheia («modo maquininha») ===== */
+.voce-focus-bar{display:none}
+#voceQuick.voce-focus{position:fixed;inset:0;z-index:15;display:flex;flex-direction:column;background:var(--bg,#f6f7f9);padding:8px 10px calc(8px + env(safe-area-inset-bottom));overflow:hidden}
+#voceQuick.voce-focus>*{flex:none}
+#voceQuick.voce-focus>:not(#voceFocusBar):not(#voceGrid):not(#voceMulti):not(#voceCartBox):not(#voceFreeBox):not(#voceForm):not(#voceNeedPix):not(#voceEmpty){display:none!important}
+#voceQuick.voce-focus .voce-focus-bar{display:flex;align-items:center;gap:10px;order:-3;padding:2px 0 6px}
+.voce-focus-bar .grow{flex:1}.voce-focus-tot{font-weight:800;font-size:1.25em}
+#voceQuick.voce-focus #voceFreeBox,#voceQuick.voce-focus #voceForm{order:-2}
+#voceQuick.voce-focus #voceNeedPix,#voceQuick.voce-focus #voceEmpty{order:-1}
+#voceQuick.voce-focus #voceGrid{order:0;flex:1 1 auto;min-height:0;overflow:auto;margin:4px 0;align-content:start;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+#voceQuick.voce-focus .voce-btn{min-height:128px}
+#voceQuick.voce-focus .voce-btn .voce-l{font-size:15px}
+#voceQuick.voce-focus .voce-btn .voce-v{font-size:17px}
+#voceQuick.voce-focus #voceMulti{order:1;margin-top:4px}
+#voceQuick.voce-focus #voceCartBox{order:2;margin-top:6px;display:flex;flex-direction:column;max-height:46vh}
+#voceQuick.voce-focus #voceCartBox.hidden{display:none}
+#voceQuick.voce-focus .cart-rows{overflow:auto;min-height:0;flex:0 1 auto;max-height:22vh}
+#voceQuick.voce-focus .cart-total{font-size:1.6em}
+#voceQuick.voce-focus #voceCartPay{min-height:56px;font-size:1.15em;flex:1 1 100%}
+body.voce-focus-on:has(#page-voce:not(.hidden)) nav.tabs,body.voce-focus-on:has(#page-voce:not(.hidden)) .flor-fab,body.voce-focus-on:has(#page-voce:not(.hidden)) .err-bar{display:none!important}

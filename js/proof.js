@@ -37,8 +37,17 @@ const proofFiles = (() => {
 async function sha256Hex(file) {
   try { const buf = await file.arrayBuffer(), h = await crypto.subtle.digest("SHA-256", buf); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join(""); } catch { return ""; }
 }
-function loadScriptOnce(src) {
-  return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("script " + src)); document.head.append(s); });
+function loadScriptOnce(src, retry) {
+  return new Promise((ok, no) => {
+    const s = document.createElement("script"); s.src = retry ? src + (src.includes("?") ? "&" : "?") + "r=" + Date.now() : src; s.onload = ok;
+    s.onerror = async () => {
+      s.remove();
+      if (!retry) { try { return ok(await loadScriptOnce(src, true)); } catch (e) { return no(e); } }   // 2ª tentativa fora do cache (arquivo velho/corrompido no celular)
+      let why = "sem rede"; try { const r = await fetch(src, { cache: "no-store" }); why = r.ok ? "arquivo veio mas o navegador recusou" : "HTTP " + r.status; } catch { /* sem rede */ }
+      no(new Error("script " + src + " (" + why + ")"));
+    };
+    document.head.append(s);
+  });
 }
 // Lê o texto das primeiras páginas do PDF (pdf.js só é carregado quando precisa)
 async function readPdfText(file) {
@@ -101,11 +110,12 @@ async function proofOcr(sess) {
     if (ps !== sess) return;
     sess.ocrTexts = r.texts; if (r.merged) proofApplyOcr(sess, r.merged);
     if (r.fromFile) { $("prOcrMsg").textContent = t("pr_ocr_file"); return; }
+    if (!r.merged && r.failed > 0 && !(r.texts && r.texts.length)) { $("prOcrMsg").textContent = t("pr_ocr_engine"); return; }   // o motor não carregou: a foto não é o problema, não pedir outra
     const m = r.merged, low = !m || !(m.amount > 0) || (m.ocr && m.ocr.conflicts.length);
     $("prOcrMsg").textContent = !m ? t("pr_ocr_fail") : low ? t("pr_ocr_low") : t("pr_ocr_done");
     const unsure = !m || !(m.at) || (m.ocr && (m.ocr.conf === "baixa" || m.ocr.timeDropped));
     if (unsure && settings.photoCoach !== false) { $("prOcrMsg").textContent += " " + t("pr_ocr_tilt"); say(t("pr_ocr_tilt"), { queue: true }); }
-  } catch (e) { PeppeGuard.log("proof:ocr", e); if (ps === sess) $("prOcrMsg").textContent = t("pr_ocr_fail"); }
+  } catch (e) { PeppeGuard.log("proof:ocr", e); if (ps === sess) $("prOcrMsg").textContent = t("pr_ocr_engine"); }
 }
 function proofRefreshRead() {
   if (!ps) return;

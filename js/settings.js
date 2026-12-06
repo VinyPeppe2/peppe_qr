@@ -22,7 +22,7 @@ $("setBank").onchange = e => { settings.bank = e.target.value; saveSettings(); i
 function bindSettings() {
   $("setVoice").checked = settings.voice;
   $("setBeep").checked = settings.beep; $("setVibrate").checked = settings.vibrate;
-  $("setAutoOpen").checked = settings.autoOpen; $("setAutoLookup").checked = settings.autoLookup; $("setGuide").checked = settings.guide; $("setPhotoCoach").checked = settings.photoCoach !== false; $("setPayeeStrict").checked = settings.payeeStrict === true; $("setProofQuick").checked = settings.proofQuick !== false; $("setSaleCode").checked = settings.saleCode !== false; $("setSeller").value = settings.seller || ""; $("setWaDefault").value = settings.waDefault || ""; $("setSpeak").value = settings.speakLevel === "full" ? "full" : "short"; $("setBankFirst").value = ["copy", "app", "site"].includes(settings.bankOpen) ? settings.bankOpen : "copy";
+  $("setAutoOpen").checked = settings.autoOpen; $("setAutoLookup").checked = settings.autoLookup; $("setGuide").checked = settings.guide; $("setPhotoCoach").checked = settings.photoCoach !== false; $("setPayeeStrict").checked = settings.payeeStrict === true; $("setProofQuick").checked = settings.proofQuick !== false; $("setCartFocus").checked = settings.cartFocus !== false; $("setKeepAwake").checked = settings.keepAwake !== false; if (window.PeppeAwake && !PeppeAwake.supported) $("setKeepAwakeDesc").textContent = t("set_keepawake_off"); $("setSaleCode").checked = settings.saleCode !== false; $("setSeller").value = settings.seller || ""; $("setWaDefault").value = settings.waDefault || ""; $("setSpeak").value = settings.speakLevel === "full" ? "full" : "short"; $("setBankFirst").value = ["copy", "app", "site"].includes(settings.bankOpen) ? settings.bankOpen : "copy";
   $("setRate").value = settings.rate; $("rateVal").textContent = Number(settings.rate).toFixed(2).replace(/0$/, "") + "×";
   $("scanMode").value = settings.mode; $("continuousToggle").checked = settings.continuous; $("batchToggle").checked = settings.batchMode;
   const noSynth = !synth;
@@ -42,6 +42,8 @@ $("appVerTxt").textContent = "v" + APP_VERSION; $("updateNowBtn").onclick = () =
 $("setWaDefault").oninput = e => { const m = C.phoneMask(e.target.value); if (m !== e.target.value) e.target.value = m; settings.waDefault = C.waPhone(m) ? m : ""; saveSettings(); };
 $("setSaleCode").onchange = e => { settings.saleCode = e.target.checked; saveSettings(); };
 $("setSeller").oninput = e => { settings.seller = e.target.value.slice(0, 30); saveSettings(); };
+$("setKeepAwake").onchange = e => { settings.keepAwake = e.target.checked; saveSettings(); if (window.PeppeAwake) PeppeAwake.sync(); };
+$("setCartFocus").onchange = e => { settings.cartFocus = e.target.checked; saveSettings(); };
 $("setProofQuick").onchange = e => { settings.proofQuick = e.target.checked; saveSettings(); };
 $("setPayeeStrict").onchange = e => { settings.payeeStrict = e.target.checked; saveSettings(); };
 $("setGuide").onchange = e => { settings.guide = e.target.checked; saveSettings(); if (running) startGuide(); };

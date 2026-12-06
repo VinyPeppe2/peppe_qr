@@ -189,6 +189,7 @@
     </div></div>
   <p class="hint" id="voceBiz"></p>
   <div id="voceQuick">
+  <div id="voceFocusBar" class="voce-focus-bar"><b>🛒 Somar vários</b><span class="grow"></span><span id="voceFocusTot" class="voce-focus-tot"></span><button id="voceFocusExit" type="button" class="small" aria-label="Sair da tela cheia">✕</button></div>
   <div class="actions"><button id="voceEditBtn" class="small" type="button"></button></div>
   <p class="hint" data-i18n="voce_hint"></p>
   <div id="voceNeedPix" class="warn hidden" data-i18n="voce_need_pix"></div>
@@ -584,6 +585,10 @@
     <div class="set-item">
       <label class="check"><input type="checkbox" id="setProofQuick"><span data-i18n="set_proofquick"></span></label>
       <p class="hint" data-i18n="set_proofquick_desc"></p>
+      <label class="check"><input type="checkbox" id="setKeepAwake"><span data-i18n="set_keepawake"></span></label>
+      <p class="hint" id="setKeepAwakeDesc" data-i18n="set_keepawake_desc"></p>
+      <label class="check"><input type="checkbox" id="setCartFocus"><span data-i18n="set_cartfocus"></span></label>
+      <p class="hint" data-i18n="set_cartfocus_desc"></p>
     </div>
     <div class="set-item">
       <label class="check"><input type="checkbox" id="setPayeeStrict"><span data-i18n="set_payeestrict"></span></label>
@@ -777,6 +782,7 @@
 <div id="toast" class="toast" role="status"></div>
 
 <script src="js/guard.js"></script>
+<script src="js/awake.js"></script>
 <script src="js/contas-motor.js"></script>
 <script src="core.js"></script>
 <script src="js/demo.js"></script>
