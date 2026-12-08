@@ -1163,6 +1163,25 @@
   }
 
   // Junta várias leituras (passes com pré-processamentos diferentes) da MESMA imagem. Regra de segurança: se duas leituras discordam num campo, o campo fica vazio e vai para confirmação; nunca se escolhe no "palpite".
+
+  /* ---------- Calibração do leitor: texto-gabarito (imagem em tests/ocr/calibracao-peppe.png) e nota por passada ---------- */
+  const OCR_CALIB = ["CALIBRACAO PEPPE V1", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "0123456789", "Áá Àà Ââ Ãã Çç Éé Êê Íí Óó Ôô Õõ Úú", "Valor: R$ 1.234,56 · R$ 0,10 · R$ 250,00", "Data: 07/10/2026 - 20:27:58", "CPF ***.953.728-** CNPJ 51.666.659/0008-99", "Pares dificeis: 0O 1lI 5S 8B 2Z 6G rn m cl d vv w", "E60746948202610072327A0015goYA5k", "Paroquia Santa Isabel da Hungria", "Pix Enviado - Comprovante de transferencia"];
+  const calibIs = text => /calibra[cç][aã]o\s*peppe/i.test(String(text || "")) || /CALIBRACAOPEPPE/i.test(normTxt(String(text || "")).replace(/\s+/g, ""));
+  function ocrCalibScore(text) {
+    const A = OCR_CALIB.join("").replace(/\s+/g, ""), B = String(text || "").replace(/\s+/g, ""), n = A.length, m = B.length;
+    if (!calibIs(text) || !n || !m) return null;
+    const d = new Uint16Array((n + 1) * (m + 1)), W = m + 1;
+    for (let i = 0; i <= n; i++) d[i * W] = i; for (let j = 0; j <= m; j++) d[j] = j;
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) d[i * W + j] = Math.min(d[(i - 1) * W + j] + 1, d[i * W + j - 1] + 1, d[(i - 1) * W + j - 1] + (A[i - 1] === B[j - 1] ? 0 : 1));
+    let i = n, j = m; const subs = new Map(), hit = new Uint8Array(n);
+    while (i > 0 || j > 0) {
+      if (i > 0 && j > 0 && d[i * W + j] === d[(i - 1) * W + j - 1] + (A[i - 1] === B[j - 1] ? 0 : 1)) { if (A[i - 1] === B[j - 1]) hit[i - 1] = 1; else { const k = A[i - 1] + "→" + B[j - 1]; subs.set(k, (subs.get(k) || 0) + 1); } i--; j--; }
+      else if (i > 0 && d[i * W + j] === d[(i - 1) * W + j] + 1) { const k = A[i - 1] + "→∅"; subs.set(k, (subs.get(k) || 0) + 1); i--; }
+      else { j--; }
+    }
+    const cls = re => { let t = 0, h = 0; for (let k = 0; k < n; k++) if (re.test(A[k])) { t++; h += hit[k]; } return t ? Math.round(h / t * 1000) / 10 : 100; };
+    return { acc: Math.max(0, Math.round((1 - d[n * W + m] / n) * 1000) / 10), letras: cls(/[A-Za-zÀ-ÿ]/), numeros: cls(/\d/), simbolos: cls(/[^A-Za-zÀ-ÿ\d]/), erros: [...subs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, c]) => k + (c > 1 ? " ×" + c : "")) };
+  }
   function ocrMerge(passes) {
     const outs = (passes || []).map(p => ocrExtract(p.text, p.reads)), m = parseReceipt("");
     m.ocr = { passes: outs.length, conflicts: [], amountVotes: 0, atVotes: 0, conf: "baixa", tailRisk: false };
@@ -1180,7 +1199,8 @@
       else { const d = new Date(same[0]); m.at = new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString(); if (times.length) { m.ocr.timeDropped = true; m.ocr.conflicts.push("time"); } }
     } else if (ats.length > 1) m.ocr.conflicts.push("at");
     const ids = tally(outs.filter(o => o.e2e).map(o => o.e2e), v => v);
-    if (ids.length) { ids.sort((a, b) => b.n - a.n); m.e2e = ids[0].v; if (ids.length > 1) m.ocr.conflicts.push("e2e"); m.ocr.tailRisk = OCR_CONFUSABLE.test(m.e2e.slice(21)); }
+    // ID: 2 de 3 leituras iguais vence pelo voto; só é conflito se empatar
+    if (ids.length) { ids.sort((a, b) => b.n - a.n); m.e2e = ids[0].v; if (ids.length > 1 && !(ids[0].n >= 2 && ids[0].n > ids[1].n)) m.ocr.conflicts.push("e2e"); m.ocr.tailRisk = OCR_CONFUSABLE.test(m.e2e.slice(21)); }
     const best = outs.find(o => o.e2e === m.e2e && o.ocr.conf === "alta");
     m.ocr.conf = best && ids.length === 1 && !m.ocr.tailRisk ? "alta" : "baixa";
     ["refund", "scheduled", "failed", "pix", "ambiguous"].forEach(k => { m[k] = outs.some(o => o[k]); });   // sinais que BLOQUEIAM valem se qualquer leitura os viu
@@ -1553,7 +1573,7 @@
   }
 
   /* ---------- Qualidade da foto: nitidez (variância do laplaciano ÷ variância da luz), claridade e contraste ---------- */
-  const IMGQ = { nitidezMin: 0.15, escuro: 55, claro: 244, contrasteMin: 22 };
+  const IMGQ = { nitidezMin: 0.15, escuro: 55, claro: 244, contrasteMin: 22, estouradaContraste: 32 };
   function imgQualidade(gray, w, h) {
     if (!gray || w < 8 || h < 8 || gray.length < w * h) return { nivel: "invalida", nitidez: 0, brilho: 0, contraste: 0, avisos: ["invalida"] };
     let soma = 0, soma2 = 0; const n = w * h;
@@ -1563,7 +1583,7 @@
     for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x, l = 4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - w] - gray[i + w]; ls += l; ls2 += l * l; m++; }
     const varLap = m ? ls2 / m - (ls / m) * (ls / m) : 0, nitidez = varLap / (varLuz + 1), contraste = Math.sqrt(varLuz), avisos = [];
     if (nitidez < IMGQ.nitidezMin) avisos.push("borrada");
-    if (media < IMGQ.escuro) avisos.push("escura"); else if (media > IMGQ.claro) avisos.push("estourada");
+    if (media < IMGQ.escuro) avisos.push("escura"); else if (media > IMGQ.claro && contraste < IMGQ.estouradaContraste) avisos.push("estourada");   // fundo branco com texto nítido (comprovante salvo como imagem, captura de tela) NÃO é foto estourada: só vale se o contraste também sumiu
     if (contraste < IMGQ.contrasteMin && !avisos.includes("escura") && !avisos.includes("estourada")) avisos.push("sem_contraste");
     return { nivel: avisos.length ? "atencao" : "ok", nitidez: Math.round(nitidez * 1000) / 1000, brilho: Math.round(media), contraste: Math.round(contraste), avisos };
   }
@@ -2068,7 +2088,7 @@
     INV_CAP, INV_KINDS, invKey, splitDelimited, parseExpected, inventoryReport, inventoryLookup, inventoryCsv,
     BATCH_CAP, batchKey, newBatch, batchAdd, batchRows, batchSummary, isProduct, isPay, csvSafe, toCsv, batchToCsv,
     SHORTENERS, BRANDS, brandCheck, analyzeUrl, assess, BANK_SITES, barcodeToLinha, parseWifi, parseVcard, gtinCheck, gtinKind,
-    salesList, salesDash, saleStatus, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, stripAstral, stripAstral,
+    salesList, salesDash, saleStatus, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
     ymKey, SOBRESCREVE, recKey, conflitoTexto, conflitoPartes, achaFornecedor, fzNorm, PLANO_GRUPOS, PLANO_PADRAO, dreGerencial, dreRalo, curvaABC, planoSugere, planoLista, planoGrupoDe, nfeParcelas, nfceChave, nfceTexto, nfceMatchProdutos, imgQualidade, IMGQ, contasAlertas, contasAlertaTexto, recurringState, cleanRecurring, cleanVoce, stmtNumber, stmtDate, parseStatement, matchStatement, matchContas, maskCpfDisplay, sha256Hex, sha256Bytes, auditAppend, auditVerify, auditHead, e2eInfo, parseReceipt, matchReceipt, normTxt, ocrFixNumbers, ocrFindE2E, ocrVoteE2E, ocrExtract, ocrMerge, ocrPayeeCheck, ocrTextDate, ocrIntAmount, parseMachineReport, STORE_METHODS, cleanStore, storeBalances, storeStockIn, storeCount, storeSell, storeVoid, storeSummary, storeApply, adminOverview, adminStores, reconcileBySector, suggestTermMap, gtinValid, privacyKinds, LOOKUP_HOSTS, lookupQuery, lookupUrl, lookupParse, safeLink, FLOW_ACTIONS, cleanFlows, storeSummaryText, storeReportSpec, fuzzyFind, storeLow, storeCartDesc, reconcileTotals, e2eKey, periodRange, closingSummary, chargesToCsv, fillTemplate, guideDirection, guideBox, guideHint, guideLevel, makeFallback,
     userSlug, nfeCheck, nfeMatch, nfePrice, nfeUnitCost, nfeApply, nfeFmtChave, nfeTitle, nfeGtin,
     BANKS, mod11Boleto, mod10, linhaToBarcode, dueDate, nfeValid, parseBoleto, classify

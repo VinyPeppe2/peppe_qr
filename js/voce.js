@@ -208,6 +208,14 @@ PeppeGuard.step("voce#1", () => {
   const setMode = m => { voceMode = m; voceFocus = m === "cart" && settings.cartFocus !== false; jset("peppe-voce-modo", m); renderVoce(); };
   $("voceModeDirect").onclick = () => setMode("direct");
   $("voceFocusQty").onclick = voceQtyToggle;
+  /* ⋮ Configurações rápidas: o vendedor liga/desliga o básico sem sair da venda. Reaproveita as caixas da tela de Configurações (mesma lógica, um lugar só). */
+  const qm = $("voceMenu"), qClose = () => { qm.classList.add("hidden"); document.querySelectorAll(".voce-menu-btn").forEach(b => b.setAttribute("aria-expanded", "false")); };
+  const qOpen = btn => { if (!qm.classList.contains("hidden")) return qClose(); qm.querySelectorAll("input[data-q]").forEach(i => { const src = $(i.dataset.q); i.checked = i.dataset.inv ? !src.checked : src.checked; i.disabled = src.disabled; }); qm.classList.remove("hidden"); btn.setAttribute("aria-expanded", "true"); const f = qm.querySelector("input:not(:disabled)"); if (f) f.focus(); };
+  ["voceFocusMenu", "voceToolMenu"].forEach(id => { $(id).onclick = e => { e.stopPropagation(); qOpen($(id)); }; });
+  qm.addEventListener("change", e => { const i = e.target.closest("input[data-q]"); if (!i) return; const src = $(i.dataset.q); src.checked = i.dataset.inv ? !i.checked : i.checked; src.dispatchEvent(new Event("change", { bubbles: true })); });
+  qm.addEventListener("click", e => e.stopPropagation());
+  document.addEventListener("click", qClose); document.addEventListener("keydown", e => { if (e.key === "Escape" && !qm.classList.contains("hidden")) { qClose(); } });
+  $("voceMenuAll").onclick = () => { qClose(); voceFocus = false; renderVoce(); go("settings"); };
   const toolToggle = k => () => { voceTool = voceTool === k ? "" : k; renderVoce(); if (voceTool === "wa") $("voceWaNum").focus(); if (voceTool === "adj") $("voceAdjVal").focus(); };
   $("voceToolWa").onclick = toolToggle("wa"); $("voceToolAdj").onclick = toolToggle("adj");
   $("voceToolCalc").onclick = () => calcOpen(); $("voceToolSales").onclick = () => { if (typeof salesOpen === "function") salesOpen("list"); };

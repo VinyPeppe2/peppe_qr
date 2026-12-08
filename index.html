@@ -190,7 +190,7 @@
     </div></div>
   <p class="hint" id="voceBiz"></p>
   <div id="voceQuick">
-  <div id="voceFocusBar" class="voce-focus-bar"><b>🛒 Somar vários</b><span class="grow"></span><span id="voceFocusTot" class="voce-focus-tot"></span><button id="voceFocusQty" type="button" class="small" aria-pressed="false">×N</button><button id="voceFocusExit" type="button" class="small" aria-label="Sair da tela cheia">✕</button></div>
+  <div id="voceFocusBar" class="voce-focus-bar"><b>🛒 Somar vários</b><span class="grow"></span><span id="voceFocusTot" class="voce-focus-tot"></span><button id="voceFocusQty" type="button" class="small" aria-pressed="false">×N</button><button id="voceFocusMenu" type="button" class="small voce-menu-btn" aria-haspopup="true" aria-expanded="false" aria-label="Configurações rápidas">⋮</button><button id="voceFocusExit" type="button" class="small" aria-label="Sair da tela cheia">✕</button></div>
   <div class="actions"><button id="voceEditBtn" class="small" type="button"></button></div>
   <p class="hint" data-i18n="voce_hint"></p>
   <div id="voceNeedPix" class="warn hidden" data-i18n="voce_need_pix"></div>
@@ -205,6 +205,16 @@
     <button id="voceToolAdj" type="button" class="tool" aria-expanded="false" aria-label="Desconto ou acréscimo"><span class="ti">🏷️</span><span class="tb" id="voceBadgeAdj"></span></button>
     <button id="voceToolCalc" type="button" class="tool" aria-label="Calculadora"><span class="ti">🧮</span><span class="tb" id="voceBadgeCalc"></span></button>
     <button id="voceToolSales" type="button" class="tool" aria-label="Vendas e painel"><span class="ti">🧾</span><span class="tb"></span></button>
+    <button id="voceToolMenu" type="button" class="tool voce-menu-btn" aria-haspopup="true" aria-expanded="false" aria-label="Configurações rápidas"><span class="ti">⋮</span><span class="tb"></span></button>
+  </div>
+  <div id="voceMenu" class="voce-menu hidden" role="menu" aria-label="Configurações rápidas">
+    <label class="check"><input type="checkbox" data-q="setVoice"><span>🔊 Voz</span></label>
+    <label class="check"><input type="checkbox" data-q="setKeepAwake"><span>💡 Tela sempre acesa</span></label>
+    <label class="check"><input type="checkbox" data-q="setDivAlert"><span>⚠️ Aviso grande se o valor for diferente</span></label>
+    <label class="check"><input type="checkbox" data-q="setBeep"><span>🔔 Bip</span></label>
+    <label class="check"><input type="checkbox" data-q="setVibrate"><span>📳 Vibrar</span></label>
+    <label class="check"><input type="checkbox" data-q="setHideQty" data-inv="1"><span>✖️ Botões de quantidade (×N)</span></label>
+    <button type="button" class="small" id="voceMenuAll">Todas as configurações…</button>
   </div>
   <div id="voceOpt" class="voce-opt hidden" role="region" aria-label="Opções da venda">
     <div id="voceOptWa" class="hidden"><b>📱 Enviar a cobrança por WhatsApp</b>
@@ -616,6 +626,8 @@
       <p class="hint" data-i18n="set_solovoce_desc"></p>
       <label class="check"><input type="checkbox" id="setKeepAwake"><span data-i18n="set_keepawake"></span></label>
       <p class="hint" id="setKeepAwakeDesc" data-i18n="set_keepawake_desc"></p>
+      <label class="check"><input type="checkbox" id="setDivAlert"><span data-i18n="set_divalert"></span></label>
+      <p class="hint" data-i18n="set_divalert_desc"></p>
       <label class="check"><input type="checkbox" id="setCartFocus"><span data-i18n="set_cartfocus"></span></label>
       <p class="hint" data-i18n="set_cartfocus_desc"></p>
     </div>
@@ -796,6 +808,7 @@
     <div id="prRead" class="pr-read"></div>
     <div id="prOcr" class="hidden">
       <p id="prOcrMsg" class="hint" role="status" aria-live="polite"></p>
+      <details id="prRawBox" class="hidden"><summary data-i18n="pr_raw"></summary><pre id="prRaw" style="white-space:pre-wrap;font-size:12px;max-height:220px;overflow:auto;user-select:text"></pre></details>
       <div class="field-row"><div class="field"><label for="prAmt" data-i18n="pr_ocr_amt"></label><input id="prAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="R$ 0,00"></div>
       <div class="field"><label for="prE2e" data-i18n="pr_ocr_e2e"></label><input id="prE2e" type="text" maxlength="40" autocomplete="off" spellcheck="false"></div></div>
       <p id="prPayee" class="hint"></p>

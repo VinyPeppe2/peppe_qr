@@ -48,6 +48,8 @@ $("setWaObs").onchange = e => { settings.waObs = e.target.checked; saveSettings(
 $("setHideQty").onchange = e => { settings.hideQty = e.target.checked; saveSettings(); renderVoce(); };
 $("setHideDirect").onchange = e => { settings.hideDirect = e.target.checked; saveSettings(); renderVoce(); };
 $("setSoloVoce").onchange = e => { settings.soloVoce = e.target.checked; saveSettings(); if (e.target.checked) { settings.hideDirect = true; $("setHideDirect").checked = true; settings.hideQty = true; $("setHideQty").checked = true; saveSettings(); voceFocus = settings.cartFocus !== false; renderVoce(); go("voce"); } else renderVoce(); };
+$("setDivAlert").checked = settings.divAlert !== false;
+$("setDivAlert").onchange = e => { settings.divAlert = e.target.checked; saveSettings(); };
 $("setKeepAwake").onchange = e => { settings.keepAwake = e.target.checked; saveSettings(); if (window.PeppeAwake) PeppeAwake.sync(); };
 $("setCartFocus").onchange = e => { settings.cartFocus = e.target.checked; saveSettings(); };
 $("setProofQuick").onchange = e => { settings.proofQuick = e.target.checked; saveSettings(); };

@@ -571,3 +571,6 @@ svg.sv{width:100%;height:auto;color:inherit;display:block}
 .sales-dash .stats{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))!important;gap:8px}
 .sales-dash .stat b{font-size:1.05em;overflow-wrap:anywhere}
 .donut-row{flex-wrap:wrap}.donut-row .legend.col{flex:1;min-width:150px}
+
+.voce-menu{position:fixed;top:56px;right:12px;z-index:60;background:var(--card,#fff);color:var(--text,#111);border:1px solid var(--line,#ccd);border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:8px;max-width:min(92vw,340px)}
+.voce-menu.hidden{display:none}.voce-menu .check{margin:0}.voce-menu-btn{font-weight:900;font-size:1.2em;line-height:1}
