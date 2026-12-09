@@ -1036,11 +1036,19 @@
     const money = s => Number(s.replace(/\./g, "").replace(",", "."));
     const all = [...text.matchAll(/R\$\s*([\d.]+,\d{2})/g)].map(m => money(m[1])), lab = /\bvalor(?: (?:da transfer[eê]ncia|pago|do pix|total|enviado|recebido))?\s*:?\s*R\$\s*([\d.]+,\d{2})/i.exec(text);
     if (lab) out.amount = money(lab[1]); else if (all.length) { out.amount = all[0]; out.ambiguous = new Set(all).size > 1; }
+    if (!out.amount) {   // comprovante sem centavos («Você fez um Pix de R$ 20»): só vale se todos os «R$ N» sem vírgula forem o mesmo valor
+      const ints = [...text.matchAll(/R\$\s*(\d{1,3}(?:\.\d{3})+|\d{1,6})(?![\d,.]\d)/g)].map(m => Number(m[1].replace(/\./g, ""))).filter(v => v > 0);
+      if (ints.length) { out.amount = ints[0]; out.ambiguous = new Set(ints).size > 1; }
+    }
     const d = /(\d{2})\/(\d{2})\/(\d{4})(?:\D{1,8}(\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(text);
-    if (d) { const dt = new Date(+d[3], +d[2] - 1, +d[1], +(d[4] || 0), +(d[5] || 0)); if (!Number.isNaN(dt.getTime())) out.at = dt.toISOString(); }
-    const who = lbl => { const m = new RegExp("(?:" + lbl + ")\\s*:?\\s*(?:Nome\\s*:?\\s*)?([A-Za-zÀ-ÿ'. ]{3,60}?)(?=\\s+(?:CPF|CNPJ|Institui|Ag[eê]ncia|Chave|Conta|Banco|Tipo|Documento|ID|\\*|\\d)|$)", "i").exec(text); return m ? m[1].trim() : ""; };
-    out.payee = who("Para|Destino|Favorecido|Recebedor|Destinat[aá]rio|Quem recebeu");
-    out.payer = who("De|Origem|Pagador|Quem pagou|Remetente");
+    if (d) {
+      let hh = +(d[4] || 0), mi = +(d[5] || 0); if (d[4] === undefined) { const th = /\b([01]?\d|2[0-3])\s*[hH]\s*([0-5]\d)\b/.exec(text); if (th) { hh = +th[1]; mi = +th[2]; } }   // Caixa Tem: «às 22H02» em outra linha
+      const dt = new Date(+d[3], +d[2] - 1, +d[1], hh, mi); if (!Number.isNaN(dt.getTime())) out.at = dt.toISOString();
+    }
+    const rawN = String(raw || "").replace(/\r/g, "").replace(/[ \t]+/g, " ");   // com as quebras de linha: «Para» sozinho numa linha → o nome vem na linha de baixo
+    const who = lbl => { const re = new RegExp("\\b(?:" + lbl + ")\\b[ \\t]*:?\\s*(?:Nome\\s*:?\\s*)?([A-Za-zÀ-ÿ'. ]{3,60}?)(?=[ \\t]*(?:\\r?\\n|$)|\\s+(?:CPF|CNPJ|Institui|Ag[eê]ncia|Chave|Conta|Banco|Tipo|Documento|ID|\\*|\\d))", "gi"); for (const m of rawN.matchAll(re)) { const n = m[1].trim(); if (n.length >= 3 && !/^(para|de|nome|cnpj|cpf|dados|pix)$/i.test(n)) return n; } return ""; };
+    out.payee = who("(?:^|\\n)[ \\t]*Para|Para(?=[ \\t]+Nome)|Destino|Favorecido|Recebedor|Destinat[aá]rio|Quem recebeu");
+    out.payer = who("(?:^|\\n)[ \\t]*De|De(?=[ \\t]+Nome)|Origem|Pagador|Quem pagou|Quem fez a transa[cç][aã]o|Remetente");
     return out;
   }
   // Compara o comprovante com as cobranças. NUNCA confirma recebimento: só diz o quanto o documento "confere".
@@ -1067,6 +1075,7 @@
       if (rec.ambiguous) { ok = false; warns.push("ambiguous"); }
       if (!rec.e2e && !quick) { ok = false; warns.push("no_e2e"); }
       if (rec.e2e && usedE2E.includes(e2eKey(rec.e2e))) { ok = false; warns.push("dup_e2e"); }
+      if (eInfo.ok && rec.at && Math.abs(Date.parse(eInfo.at) - Date.parse(rec.at)) > 36 * 3600000) { ok = false; warns.push("e2e_date"); }   // a data embutida no ID não bate com a data impressa: comprovante reaproveitado/alterado ou leitura errada
       if (rec.refund) { ok = false; warns.push("refund"); }
       if (rec.scheduled) { ok = false; warns.push("scheduled"); }
       if (rec.failed) { ok = false; warns.push("failed"); }
@@ -1182,13 +1191,146 @@
     const cls = re => { let t = 0, h = 0; for (let k = 0; k < n; k++) if (re.test(A[k])) { t++; h += hit[k]; } return t ? Math.round(h / t * 1000) / 10 : 100; };
     return { acc: Math.max(0, Math.round((1 - d[n * W + m] / n) * 1000) / 10), letras: cls(/[A-Za-zÀ-ÿ]/), numeros: cls(/\d/), simbolos: cls(/[^A-Za-zÀ-ÿ\d]/), erros: [...subs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, c]) => k + (c > 1 ? " ×" + c : "")) };
   }
+
+  /* ---------- Porta de entrada inteligente: 1) que ARQUIVO é (pelos primeiros bytes, não pela extensão); 2) que DOCUMENTO é (pelo texto) ---------- */
+  function sniffKind(b) {
+    const u = b instanceof Uint8Array ? b : new Uint8Array(b || []), at = (i, str) => [...str].every((ch, k) => u[i + k] === ch.charCodeAt(0));
+    if (at(0, "%PDF")) return "pdf"; if (u[0] === 0x89 && at(1, "PNG")) return "png"; if (u[0] === 0xFF && u[1] === 0xD8) return "jpeg"; if (at(0, "GIF8")) return "gif";
+    if (at(0, "RIFF") && at(8, "WEBP")) return "webp"; if (at(4, "ftyp") && /^(heic|heix|hevc|mif1|msf1)$/.test(String.fromCharCode(u[8], u[9], u[10], u[11]))) return "heic";
+    if (u.length && [...u.slice(0, 64)].every(x => x === 9 || x === 10 || x === 13 || (x >= 32 && x < 127) || x >= 0xC2)) return "text"; return "";
+  }
+  function docType(text) {
+    const raw = String(text || ""), t = normTxt(raw), flat = raw.replace(/\s+/g, " "), has = re => re.test(t);
+    const hasAmt = parseReceipt(raw).amount > 0, e2e = /\bE\d{20}[A-Za-z0-9]{11}\b/.test(flat);
+    if (/\b\d{5}\.\d{5} \d{5}\.\d{6} \d{5}\.\d{6} \d \d{14}\b/.test(flat) || (has(/LINHA DIGITAVEL|BOLETO/) && has(/VENCIMENTO|BENEFICIARIO|CEDENTE/) && !e2e)) return { type: "boleto" };
+    if (has(/DANFE|NFC E|NFCE|CUPOM FISCAL|NOTA FISCAL|CHAVE DE ACESSO/) && !e2e && !has(/COMPROVANTE DE (?:TRANSFERENCIA|PAGAMENTO)/)) return { type: "nota" };
+    if (e2e || (has(/\bPIX\b|TRANSFERENCIA|PAGAMENTO|COMPROVANTE|PAGO|ENVIADO/) && hasAmt)) return { type: "comprovante" };
+    return { type: "outro" };
+  }
+
+  /* ---------- Intervalo de páginas ("1-3, 5") e relatório dos comprovantes (CSV / JSON / HTML) ---------- */
+  function parsePageRange(str, max) {
+    const out = new Set(); String(str || "").split(/[,;\s]+/).filter(Boolean).forEach(part => {
+      const m = /^(\d+)(?:-(\d+))?$/.exec(part); if (!m) return; let a = +m[1], b = m[2] ? +m[2] : a; if (a > b) [a, b] = [b, a];
+      for (let i = Math.max(1, a); i <= Math.min(max, b); i++) out.add(i);
+    }); return [...out].sort((x, y) => x - y);
+  }
+  const escHtml = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function proofRows(list, fmtDate) {
+    const f = fmtDate || (ts => new Date(ts).toLocaleString("pt-BR"));
+    return (list || []).map(p => ({ data: f(p.ts), cliente: p.client || "", descricao: p.desc || p.name || "", valor: Number(p.amount) || 0, situacao: p.level || "", leitura: p.ocr || "", e2e: p.e2e || "", arquivo: p.name || "", hash: String(p.hash || "").slice(0, 12), avisos: (p.warns || []).join(", ") }));
+  }
+  function proofsToCsv(list, fmtDate) {
+    const rows = proofRows(list, fmtDate), head = ["data", "cliente", "descricao", "valor", "situacao", "leitura", "e2e", "arquivo", "hash", "avisos"];
+    return "\ufeff" + toCsv([head].concat(rows.map(r => head.map(k => k === "valor" ? r.valor.toFixed(2).replace(".", ",") : r[k]))), ";");
+  }
+  function proofsToHtml(list, opts) {
+    opts = opts || {}; const rows = proofRows(list, opts.fmtDate), total = rows.reduce((s, r) => s + r.valor, 0), money = v => "R$ " + v.toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    const by = {}; rows.forEach(r => { by[r.situacao || "—"] = (by[r.situacao || "—"] || 0) + 1; });
+    const label = { conferido: "Conferido", atencao: "Atenção", evidencia: "Só evidência" }, wl = { no_e2e: "sem ID da transação", dup_e2e: "ID já usado", dup_photo: "arquivo repetido", e2e_date: "data do ID diferente", refund: "devolução", scheduled: "agendado", failed: "falhou" }, wtxt = a => String(a || "").split(", ").filter(Boolean).map(x => wl[x] || x).join(", ");
+    return "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + escHtml(opts.title || "Comprovantes") + "</title><style>" +
+      ":root{--bg:#f4f6fb;--card:#fff;--tx:#1c2333;--mut:#667;--ln:#e3e7f0;--ac:#2f6fed;--ok:#14803c;--wn:#b45309;--ev:#6b7280}@media (prefers-color-scheme:dark){:root{--bg:#10131c;--card:#181c28;--tx:#e8ebf4;--mut:#9aa3b8;--ln:#2a3042;--ac:#7aa2ff;--ok:#4ade80;--wn:#fbbf24;--ev:#9ca3af}}" +
+      "*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif;padding:20px 16px}.w{max-width:1100px;margin:0 auto}h1{margin:0 0 4px;font-size:1.5rem}.sub{color:var(--mut);margin:0 0 16px}" +
+      ".kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px}.k{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px 14px}.k b{display:block;font-size:1.35rem}.k span{color:var(--mut);font-size:.85rem}" +
+      "table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--ln);border-radius:14px;overflow:hidden}th,td{padding:9px 11px;text-align:left;border-bottom:1px solid var(--ln);vertical-align:top}th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);background:rgba(127,127,127,.07)}td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}" +
+      ".p{display:inline-block;padding:2px 9px;border-radius:99px;font-size:.78rem;font-weight:700;border:1px solid currentColor}.conferido{color:var(--ok)}.atencao{color:var(--wn)}.evidencia{color:var(--ev)}.m{font-family:ui-monospace,Consolas,monospace;font-size:.78rem;color:var(--mut);word-break:break-all}.ft{color:var(--mut);font-size:.8rem;margin-top:14px}" +
+      "@media (max-width:640px){th:nth-child(n+6),td:nth-child(n+6){display:none}}@media print{body{background:#fff;color:#000;padding:0}.k,table{border-color:#bbb}}</style></head><body><div class=\"w\"><h1>" + escHtml(opts.title || "Comprovantes") + "</h1><p class=\"sub\">" + escHtml(opts.sub || "") + "</p>" +
+      "<div class=\"kp\"><div class=\"k\"><b>" + rows.length + "</b><span>comprovantes</span></div><div class=\"k\"><b>" + money(total) + "</b><span>soma dos valores</span></div>" + Object.keys(by).map(k => "<div class=\"k\"><b>" + by[k] + "</b><span>" + escHtml(label[k] || k) + "</span></div>").join("") + "</div>" +
+      "<table><thead><tr><th>Data</th><th>Cliente / cobrança</th><th class=\"n\">Valor</th><th>Situação</th><th>Leitura</th><th>ID da transação</th></tr></thead><tbody>" +
+      rows.map(r => "<tr><td>" + escHtml(r.data) + "</td><td><b>" + escHtml(r.cliente) + "</b>" + (r.cliente ? "<br>" : "") + escHtml(r.descricao) + "</td><td class=\"n\">" + money(r.valor) + "</td><td><span class=\"p " + escHtml(r.situacao) + "\">" + escHtml(label[r.situacao] || r.situacao || "—") + "</span>" + (r.avisos ? "<br><small>" + escHtml(wtxt(r.avisos)) + "</small>" : "") + "</td><td>" + escHtml(r.leitura || "—") + "</td><td class=\"m\">" + escHtml(r.e2e || "—") + "</td></tr>").join("") +
+      "</tbody></table><p class=\"ft\">Gerado pelo Leitor QR Peppe. Os valores vêm da conferência feita no app; confirme sempre no extrato do banco.</p></div></body></html>";
+  }
+  /* ---- Banco dentro do ID da transação (E2E): «E» + ISPB (8 dígitos) do banco de quem pagou + data/hora + 11 caracteres. Lista parcial dos principais (conferida em guia público de ISPB do Banco Central); banco fora da lista é normal. ---- */
+  const ISPB = { "00000000": "Banco do Brasil", "00360305": "Caixa", "60701190": "Itaú", "60746948": "Bradesco", "90400888": "Santander", "18236120": "Nubank", "00416968": "Inter", "10573521": "Mercado Pago", "22896431": "PicPay", "31872495": "C6 Bank", "30306294": "BTG Pactual", "01181521": "Sicredi", "02038232": "Sicoob", "92702067": "Banrisul", "08561701": "PagBank", "92894922": "Original", "58160789": "Safra", "20855875": "Neon" };
+  // ok = banco conhecido; near = 1 caractere diferente de um banco conhecido (provável erro de leitura); unknown = banco fora da lista (normal para bancos menores)
+  function e2eBank(e2e) {
+    const m = String(e2e || "").match(/^E([0-9A-Za-z]{8})/); if (!m) return null; const k = m[1];
+    if (ISPB[k]) return { ispb: k, name: ISPB[k], state: "ok" };
+    const near = Object.keys(ISPB).filter(c => { let d = 0; for (let i = 0; i < 8; i++) if (c[i] !== k[i]) d++; return d === 1; });
+    return near.length === 1 ? { ispb: k, state: "near", near: near[0], name: ISPB[near[0]] } : { ispb: k, state: "unknown" };
+  }
+  /* ---- Onde o leitor viu cada campo: posição na FOTO ORIGINAL (para o destaque vermelho lado a lado) ---- */
+  // Caixa [x0,y0,x1,y1] no quadro já endireitado → fração (0..1) da foto original. g = { W, H (foto escalada), nw, nh (quadro endireitado), rad }.
+  function ocrUnrotate(b, g) {
+    if (!g || !g.W || !g.H) return null;
+    const rad = g.rad || 0, cs = Math.cos(-rad), sn = Math.sin(-rad), xs = [], ys = [];
+    [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].forEach(([x, y]) => {
+      const dx = x - (g.nw || g.W) / 2, dy = y - (g.nh || g.H) / 2;
+      xs.push((dx * cs - dy * sn + g.W / 2) / g.W); ys.push((dx * sn + dy * cs + g.H / 2) / g.H);
+    });
+    const cl = v => Math.min(1, Math.max(0, v));
+    return [cl(Math.min(...xs)), cl(Math.min(...ys)), cl(Math.max(...xs)), cl(Math.max(...ys))];
+  }
+  // "08/12/2026 17:55" (ou "08/12/26 17:55") digitado → ISO local; "" se não for uma data/hora válida
+  // Texto lido só do trecho do valor (só dígitos, vírgula e ponto) → «R$ 20,00», ou "" se não parece dinheiro
+  function moneyFromRead(str) { const m = String(str || "").replace(/[Oo]/g, "0").replace(/B/g, "8").replace(/S/g, "5").replace(/Z/g, "2").replace(/[^\d.,]/g, "").match(/(\d{1,3}(?:\.\d{3})+|\d+)[,.](\d{2})$/); return m ? "R$ " + m[1].replace(/\./g, "") + "," + m[2] : ""; }
+  // Texto lido só do trecho de data/hora → "HH:MM" (ou "")
+  function timeFromRead(str) { const m = String(str || "").replace(/[Oo]/g, "0").match(/(?:^|\D)([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?!\d)/); return m ? String(m[1]).padStart(2, "0") + ":" + m[2] : ""; }
+  function parseBrDateTime(str) {
+    const m = String(str || "").trim().match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})(?:[ T,]+(\d{1,2})[:h.](\d{2}))?$/); if (!m) return "";
+    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), mo = Number(m[2]), d = Number(m[1]), h = Number(m[4] || 0), mi = Number(m[5] || 0);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return "";
+    const dt = new Date(y, mo - 1, d, h, mi); if (dt.getMonth() !== mo - 1 || dt.getDate() !== d) return "";
+    return dt.toISOString();
+  }
+  function ocrLocate(passes, merged) {
+    const m = merged || {}, oc = m.ocr || {}, out = [], fix = s => String(s).replace(/[Oo]/g, "0").replace(/[lI|!]/g, "1"), N = w => w.n || null;
+    const all = []; (passes || []).forEach((p, pi) => (p.words || []).forEach((w, wi) => { if (N(w) && w.t) all.push({ w, pi, wi, p }); }));
+    const union = list => [Math.min(...list.map(x => N(x.w)[0])), Math.min(...list.map(x => N(x.w)[1])), Math.max(...list.map(x => N(x.w)[2])), Math.max(...list.map(x => N(x.w)[3]))];
+    const sameLine = (a, b) => { const A = N(a.w), B = N(b.w), h = Math.max(A[3] - A[1], B[3] - B[1]); return Math.abs((A[1] + A[3]) / 2 - (B[1] + B[3]) / 2) < h * 0.8; };
+    const best = list => list.slice().sort((a, b) => (b.w.c || 0) - (a.w.c || 0))[0];
+    const money = tok => { const z = fix(tok.replace(/^R\$/i, "")).replace(/B/g, "8").replace(/[SZ]/g, x => (x === "S" ? "5" : "2")); return /^\d{1,3}(?:\.\d{3})*,\d{2}$|^\d+[.,]\d{2}$/.test(z) ? Math.round(parseFloat(z.replace(/\./g, "").replace(",", ".")) * 100) : null; };
+    // valor
+    {
+      const cents = m.amount > 0 ? Math.round(m.amount * 100) : 0, cands0 = all.filter(x => money(x.w.t) !== null);
+      // âncoras por linha: «Tarifa/Saldo/Limite…» não é o valor do Pix; «Valor/Total/Pago» é
+      const NOISE = /^(tarifa|saldo|limite|taxa|desconto|juros|multa|iof)/i, LABEL = /^(valor|total|pago|pix)/i, score = x => { const ln = all.filter(y => y.pi === x.pi && sameLine(x, y)).map(y => y.w.t); return ln.some(z => NOISE.test(z)) ? -1 : ln.some(z => LABEL.test(z)) ? 2 : 1; };
+      const top = cands0.reduce((mx, x) => Math.max(mx, score(x)), -1), cands = cands0.filter(x => score(x) === top), hit = cands0.filter(x => money(x.w.t) === cents && score(x) > 0), pick = cents ? best(hit) : null, any = pick || best(cands);
+      const conflict = (oc.conflicts || []).includes("amount"), votes = oc.amountVotes || 0;
+      let doubt = false, why = "";
+      if (!cents) { doubt = true; why = "missing"; } else if (conflict) { doubt = true; why = "conflict"; } else if (votes < 2) { doubt = true; why = "votes"; } else if (pick && pick.w.c < 75) { doubt = true; why = "conf"; } else if (!pick) { doubt = true; why = "nobox"; }
+      out.push({ key: "amount", read: any ? any.w.t : "", prop: cents ? (cents / 100).toFixed(2).replace(".", ",") : "", box: any ? N(any.w) : null, conf: any ? any.w.c : 0, doubt, why });
+    }
+    // data e hora
+    {
+      const hhmm = m.at && new Date(m.at).getTime() ? ((d) => d.getHours() * 60 + d.getMinutes())(new Date(m.at)) : -1, dm = m.at ? new Date(m.at) : null;
+      const times = all.filter(x => /^\d{1,2}:\d{2}(:\d{2})?$/.test(fix(x.w.t))), dates = all.filter(x => /^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}$/.test(fix(x.w.t)));
+      const tHit = hhmm >= 0 ? times.filter(x => { const z = fix(x.w.t).split(":"); return Number(z[0]) * 60 + Number(z[1]) === hhmm; }) : [], tp = best(tHit) || best(times);
+      const dHit = dm ? dates.filter(x => { const z = fix(x.w.t).split(/[\/.\-]/).map(Number); return z[0] === dm.getDate() && z[1] === dm.getMonth() + 1; }) : [], dp = best(dHit.filter(x => !tp || x.pi === tp.pi)) || best(dHit) || best(dates);
+      const parts = [dp, tp].filter(Boolean).filter((x, i, a) => i === 0 || sameLine(a[0], x) || x.pi === a[0].pi);
+      const hasTime = dm && (dm.getHours() + dm.getMinutes() > 0), conflict = (oc.conflicts || []).some(k => k === "at" || k === "time");
+      let doubt = false, why = ""; if (!m.at) { doubt = true; why = "missing"; } else if (conflict || oc.timeDropped) { doubt = true; why = "conflict"; } else if ((oc.atVotes || 0) < 2) { doubt = true; why = "votes"; } else if (parts.some(x => x.w.c < 75)) { doubt = true; why = "conf"; } else if (!hasTime) { doubt = true; why = "notime"; }
+      const pad = n => String(n).padStart(2, "0");
+      out.push({ key: "at", read: parts.map(x => x.w.t).join(" "), prop: dm ? pad(dm.getDate()) + "/" + pad(dm.getMonth() + 1) + "/" + dm.getFullYear() + (hasTime ? " " + pad(dm.getHours()) + ":" + pad(dm.getMinutes()) : "") : "", box: parts.length ? union(parts) : null, conf: parts.length ? Math.min(...parts.map(x => x.w.c || 0)) : 0, doubt, why });
+    }
+    // ID da transação
+    if (m.e2e || all.some(x => /^E[0-9OIlSBZsGTqg|!]{6,}/.test(x.w.t))) {
+      const heads = all.filter(x => /^E[0-9OIlSBZsGTqg|!]{6,}/.test(x.w.t)), h = best(heads);
+      let box = null, read = "", conf = 0;
+      if (h) {
+        const chain = [h]; let last = h; for (let i = h.wi + 1; i < h.p.words.length && chain.length < 8; i++) { const w = h.p.words[i]; if (!N(w) || !/^[A-Za-z0-9|!]+$/.test(w.t)) break; const cand = { w, pi: h.pi, wi: i, p: h.p }; if (!sameLine(last, cand)) break; chain.push(cand); last = cand; if (chain.map(x => x.w.t).join("").length >= 32) break; }
+        box = union(chain); read = chain.map(x => x.w.t).join(""); conf = Math.min(...chain.map(x => x.w.c || 0));
+      }
+      const conflict = (oc.conflicts || []).includes("e2e");
+      let doubt = false, why = ""; if (!m.e2e) { doubt = true; why = "missing"; } else if (conflict) { doubt = true; why = "conflict"; } else if (oc.conf !== "alta" || oc.tailRisk) { doubt = true; why = "votes"; } else if (conf && conf < 70) { doubt = true; why = "conf"; }
+      const bank = e2eBank(m.e2e || read); if (!doubt && bank && bank.state === "near") { doubt = true; why = "bank"; }
+      out.push({ key: "e2e", read, prop: m.e2e || "", box, conf, doubt, why, bank });
+    }
+    // quem recebeu
+    if (m.payee) {
+      const toks = String(m.payee).toLowerCase().split(/\s+/).filter(x => x.length > 1).slice(0, 2); let hit = null;
+      if (toks.length) for (const x of all) { const w = x.w.t.toLowerCase(); if (w === toks[0] || w.replace(/[^a-zà-ú]/g, "") === toks[0].replace(/[^a-zà-ú]/g, "")) { const nx = x.p.words[x.wi + 1], c2 = nx && N(nx) ? { w: nx, pi: x.pi, wi: x.wi + 1, p: x.p } : null; hit = c2 && sameLine(x, c2) ? [x, c2] : [x]; break; } }
+      out.push({ key: "payee", read: hit ? hit.map(x => x.w.t).join(" ") : "", prop: m.payee, box: hit ? union(hit) : null, conf: hit ? Math.min(...hit.map(x => x.w.c || 0)) : 0, doubt: false, why: "" });
+    }
+    return out;
+  }
   function ocrMerge(passes) {
     const outs = (passes || []).map(p => ocrExtract(p.text, p.reads)), m = parseReceipt("");
     m.ocr = { passes: outs.length, conflicts: [], amountVotes: 0, atVotes: 0, conf: "baixa", tailRisk: false };
     if (!outs.length) return m;
     const tally = (vals, keyf) => { const c = new Map(); vals.forEach(v => { const k = keyf(v); c.set(k, (c.get(k) || { v, n: 0 })); c.get(k).n++; }); return [...c.values()]; };
     const am = tally(outs.filter(o => o.amount > 0).map(o => o.amount), v => Math.round(v * 100));
-    if (am.length === 1) { m.amount = am[0].v; m.ocr.amountVotes = am[0].n; } else if (am.length > 1) m.ocr.conflicts.push("amount");
+    if (am.length === 1) { m.amount = am[0].v; m.ocr.amountVotes = am[0].n; } else if (am.length > 1) { am.sort((a, b) => b.n - a.n); if (am[0].n >= 3 && am[1].n <= 1) { m.amount = am[0].v; m.ocr.amountVotes = am[0].n; m.ocr.conflicts.push("amount_minor"); } else m.ocr.conflicts.push("amount"); }   // valor: só vence por maioria clara (3+ leituras iguais contra no máximo 1 de cada outro); mesmo assim fica marcado para conferir
     const dayOf = iso => { const d = new Date(iso); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); };
     const ats = tally(outs.filter(o => o.at).map(o => o.at), dayOf);
     if (ats.length === 1) {
@@ -1200,7 +1342,7 @@
     } else if (ats.length > 1) m.ocr.conflicts.push("at");
     const ids = tally(outs.filter(o => o.e2e).map(o => o.e2e), v => v);
     // ID: 2 de 3 leituras iguais vence pelo voto; só é conflito se empatar
-    if (ids.length) { ids.sort((a, b) => b.n - a.n); m.e2e = ids[0].v; if (ids.length > 1 && !(ids[0].n >= 2 && ids[0].n > ids[1].n)) m.ocr.conflicts.push("e2e"); m.ocr.tailRisk = OCR_CONFUSABLE.test(m.e2e.slice(21)); }
+    if (ids.length) { ids.sort((a, b) => b.n - a.n || ((e2eBank(b.v) || {}).state === "ok") - ((e2eBank(a.v) || {}).state === "ok")); m.e2e = ids[0].v; if (ids.length > 1 && !(ids[0].n >= 2 && ids[0].n > ids[1].n)) m.ocr.conflicts.push("e2e"); m.ocr.tailRisk = OCR_CONFUSABLE.test(m.e2e.slice(21)); }
     const best = outs.find(o => o.e2e === m.e2e && o.ocr.conf === "alta");
     m.ocr.conf = best && ids.length === 1 && !m.ocr.tailRisk ? "alta" : "baixa";
     ["refund", "scheduled", "failed", "pix", "ambiguous"].forEach(k => { m[k] = outs.some(o => o[k]); });   // sinais que BLOQUEIAM valem se qualquer leitura os viu
@@ -1904,7 +2046,7 @@
   const auditHead = store => store.list.length ? store.list[store.list.length - 1].h : store.base || "";
   function auditAppend(store, type, id, d, ts, cap) {
     const prev = auditHead(store), n = store.list.length ? store.list[store.list.length - 1].n + 1 : (store.n0 || 0) + 1;
-    const e = { n, ts: ts || new Date().toISOString(), type: String(type).slice(0, 24), id: String(id || "").slice(0, 40), d: String(d || "").slice(0, 120), prev };
+    const e = { n, ts: ts || new Date().toISOString(), type: String(type).slice(0, 24), id: String(id || "").slice(0, 40), d: String(d || "").slice(0, 200), prev };
     e.h = auditHash(prev, e); store.list.push(e);
     while (store.list.length > (cap || 1000)) { const r = store.list.shift(); store.base = r.h; store.n0 = r.n; }
     return e;
@@ -2088,7 +2230,7 @@
     INV_CAP, INV_KINDS, invKey, splitDelimited, parseExpected, inventoryReport, inventoryLookup, inventoryCsv,
     BATCH_CAP, batchKey, newBatch, batchAdd, batchRows, batchSummary, isProduct, isPay, csvSafe, toCsv, batchToCsv,
     SHORTENERS, BRANDS, brandCheck, analyzeUrl, assess, BANK_SITES, barcodeToLinha, parseWifi, parseVcard, gtinCheck, gtinKind,
-    salesList, salesDash, saleStatus, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
+    salesList, salesDash, saleStatus, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, parsePageRange, e2eBank, ISPB, ocrUnrotate, moneyFromRead, timeFromRead, parseBrDateTime, ocrLocate, proofsToCsv, proofsToHtml, proofRows, sniffKind, docType, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
     ymKey, SOBRESCREVE, recKey, conflitoTexto, conflitoPartes, achaFornecedor, fzNorm, PLANO_GRUPOS, PLANO_PADRAO, dreGerencial, dreRalo, curvaABC, planoSugere, planoLista, planoGrupoDe, nfeParcelas, nfceChave, nfceTexto, nfceMatchProdutos, imgQualidade, IMGQ, contasAlertas, contasAlertaTexto, recurringState, cleanRecurring, cleanVoce, stmtNumber, stmtDate, parseStatement, matchStatement, matchContas, maskCpfDisplay, sha256Hex, sha256Bytes, auditAppend, auditVerify, auditHead, e2eInfo, parseReceipt, matchReceipt, normTxt, ocrFixNumbers, ocrFindE2E, ocrVoteE2E, ocrExtract, ocrMerge, ocrPayeeCheck, ocrTextDate, ocrIntAmount, parseMachineReport, STORE_METHODS, cleanStore, storeBalances, storeStockIn, storeCount, storeSell, storeVoid, storeSummary, storeApply, adminOverview, adminStores, reconcileBySector, suggestTermMap, gtinValid, privacyKinds, LOOKUP_HOSTS, lookupQuery, lookupUrl, lookupParse, safeLink, FLOW_ACTIONS, cleanFlows, storeSummaryText, storeReportSpec, fuzzyFind, storeLow, storeCartDesc, reconcileTotals, e2eKey, periodRange, closingSummary, chargesToCsv, fillTemplate, guideDirection, guideBox, guideHint, guideLevel, makeFallback,
     userSlug, nfeCheck, nfeMatch, nfePrice, nfeUnitCost, nfeApply, nfeFmtChave, nfeTitle, nfeGtin,
     BANKS, mod11Boleto, mod10, linhaToBarcode, dueDate, nfeValid, parseBoleto, classify

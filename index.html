@@ -6,6 +6,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-RCfbuXHn9JxdsiLjdTlvCTU3PWVKj3zeb9p91cS0xzE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="theme-color" content="#f1f5fb">
+<div id="pnModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pnTitle" style="z-index:80">
+  <div class="modal-card" style="max-width:1100px;width:98vw;max-height:96vh">
+    <div class="history-head"><h2 id="pnTitle" style="margin:0" data-i18n="pn_title"></h2>
+      <span><select id="pnPeriod" class="small" data-i18n-label="pn_title"><option value="day" data-i18n="cx_day"></option><option value="week" data-i18n="cx_week"></option><option value="month" data-i18n="cx_month"></option></select> <button id="pnClose" class="small" type="button" data-i18n-label="rev_close">✕</button></span></div>
+    <iframe id="pnFrame" title="Painel" style="width:100%;height:72vh;border:1px solid var(--line,#ccc);border-radius:10px;background:#fff"></iframe>
+    <div class="actions"><button id="pnPrint" class="primary" type="button" data-i18n="cf_print"></button><button id="pnSave" type="button" data-i18n="pn_save"></button><button id="pnClose2" type="button" data-i18n="rev_close"></button></div>
+  </div>
+</div>
 <script>try{if(localStorage.getItem("peppe-theme")!=="dark")document.documentElement.classList.add("light")}catch(e){document.documentElement.classList.add("light")}</script>
 <meta name="description" content="Leitor QR - Peppe: leia e gere QR Codes, códigos de barras, boletos e Pix. Com voz que guia a leitura.">
 <link rel="manifest" href="manifest.webmanifest">
@@ -207,15 +215,6 @@
     <button id="voceToolSales" type="button" class="tool" aria-label="Vendas e painel"><span class="ti">🧾</span><span class="tb"></span></button>
     <button id="voceToolMenu" type="button" class="tool voce-menu-btn" aria-haspopup="true" aria-expanded="false" aria-label="Configurações rápidas"><span class="ti">⋮</span><span class="tb"></span></button>
   </div>
-  <div id="voceMenu" class="voce-menu hidden" role="menu" aria-label="Configurações rápidas">
-    <label class="check"><input type="checkbox" data-q="setVoice"><span>🔊 Voz</span></label>
-    <label class="check"><input type="checkbox" data-q="setKeepAwake"><span>💡 Tela sempre acesa</span></label>
-    <label class="check"><input type="checkbox" data-q="setDivAlert"><span>⚠️ Aviso grande se o valor for diferente</span></label>
-    <label class="check"><input type="checkbox" data-q="setBeep"><span>🔔 Bip</span></label>
-    <label class="check"><input type="checkbox" data-q="setVibrate"><span>📳 Vibrar</span></label>
-    <label class="check"><input type="checkbox" data-q="setHideQty" data-inv="1"><span>✖️ Botões de quantidade (×N)</span></label>
-    <button type="button" class="small" id="voceMenuAll">Todas as configurações…</button>
-  </div>
   <div id="voceOpt" class="voce-opt hidden" role="region" aria-label="Opções da venda">
     <div id="voceOptWa" class="hidden"><b>📱 Enviar a cobrança por WhatsApp</b>
       <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><input id="voceWaNum" type="tel" inputmode="tel" autocomplete="off" placeholder="(14) 99999-0000" aria-label="WhatsApp do cliente" style="flex:1;min-width:160px"><button id="voceWaClear" type="button" class="small">Limpar</button></div>
@@ -401,6 +400,7 @@
       <p class="hint" data-i18n="pr_box_hint"></p>
       <div class="field"><label for="proofSearch" data-i18n="pr_search"></label><input id="proofSearch" type="search" autocomplete="off"></div>
       <div id="proofList"></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button id="proofExpHtml" type="button" class="small" data-i18n="pr_exp_html"></button><button id="proofExpCsv" type="button" class="small" data-i18n="pr_exp_csv"></button><button id="proofExpJson" type="button" class="small" data-i18n="pr_exp_json"></button></div>
     </details>
     <details class="pix-adv" id="auditBox"><summary id="auditSummary" data-i18n="au_title"></summary>
       <p class="hint" data-i18n="au_hint"></p>
@@ -807,7 +807,21 @@
     <img id="prImg" class="pr-img hidden" alt="">
     <div id="prRead" class="pr-read"></div>
     <div id="prOcr" class="hidden">
+      <div id="prBusy" class="pr-busy hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Lendo o comprovante">
+        <div class="pr-bar"><i id="prBar"></i></div>
+        <div class="pr-busy-row"><span id="prBusyTxt"></span><button id="prStop" type="button" class="small" data-i18n="pr_stop"></button></div>
+        <p id="prBusyHint" class="hint"></p>
+      </div>
       <p id="prOcrMsg" class="hint" role="status" aria-live="polite"></p>
+      <div id="prCheck" class="pr-ck-wrap hidden">
+        <h3 data-i18n="pr_ck_title" style="margin:8px 0 2px"></h3>
+        <p class="hint" data-i18n="pr_ck_hint"></p>
+        <div class="pr-ck">
+          <div class="pr-ck-photo"><div id="prCkWrap" class="pr-ck-img"><img id="prCkImg" alt=""><div id="prCkBoxes"></div></div></div>
+          <div id="prCkList" class="pr-ck-list"></div>
+        </div>
+      </div>
+      <div id="prPagesRow" class="field-row hidden"><div class="field"><label for="prPages" data-i18n="pr_pages"></label><input id="prPages" type="text" inputmode="numeric" autocomplete="off" placeholder="1-3"></div><div class="field"><button id="prPagesGo" type="button" class="small" data-i18n="pr_pages_go"></button></div></div>
       <details id="prRawBox" class="hidden"><summary data-i18n="pr_raw"></summary><pre id="prRaw" style="white-space:pre-wrap;font-size:12px;max-height:220px;overflow:auto;user-select:text"></pre></details>
       <div class="field-row"><div class="field"><label for="prAmt" data-i18n="pr_ocr_amt"></label><input id="prAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="R$ 0,00"></div>
       <div class="field"><label for="prE2e" data-i18n="pr_ocr_e2e"></label><input id="prE2e" type="text" maxlength="40" autocomplete="off" spellcheck="false"></div></div>
@@ -862,6 +876,16 @@
 <script src="core.js"></script>
 <script src="js/demo.js"></script>
 <script src="report.js"></script>
+  <div id="voceMenu" class="voce-menu hidden" role="menu" aria-label="Configurações rápidas">
+    <label class="check"><input type="checkbox" data-q="setVoice"><span>🔊 Voz</span></label>
+    <label class="check"><input type="checkbox" data-q="setKeepAwake"><span>💡 Tela sempre acesa</span></label>
+    <label class="check"><input type="checkbox" data-q="setDivAlert"><span>⚠️ Aviso grande se o valor for diferente</span></label>
+    <label class="check"><input type="checkbox" data-q="setBeep"><span>🔔 Bip</span></label>
+    <label class="check"><input type="checkbox" data-q="setVibrate"><span>📳 Vibrar</span></label>
+    <label class="check"><input type="checkbox" data-q="setHideQty" data-inv="1"><span>✖️ Botões de quantidade (×N)</span></label>
+    <button type="button" class="small" id="voceMenuProofs" data-i18n="vm_panel"></button>
+    <button type="button" class="small" id="voceMenuAll">Todas as configurações…</button>
+  </div>
 <script src="i18n.js"></script>
 <script src="js/base.js"></script>
 <script src="js/result.js"></script>

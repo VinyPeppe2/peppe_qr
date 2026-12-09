@@ -572,5 +572,28 @@ svg.sv{width:100%;height:auto;color:inherit;display:block}
 .sales-dash .stat b{font-size:1.05em;overflow-wrap:anywhere}
 .donut-row{flex-wrap:wrap}.donut-row .legend.col{flex:1;min-width:150px}
 
-.voce-menu{position:fixed;top:56px;right:12px;z-index:60;background:var(--card,#fff);color:var(--text,#111);border:1px solid var(--line,#ccd);border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:8px;max-width:min(92vw,340px)}
+.voce-menu{position:fixed;top:56px;right:12px;z-index:70;background:var(--card,#fff);color:var(--text,#111);border:1px solid var(--line,#ccd);border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:8px;max-width:min(92vw,340px)}
 .voce-menu.hidden{display:none}.voce-menu .check{margin:0}.voce-menu-btn{font-weight:900;font-size:1.2em;line-height:1}
+
+.pr-busy{border:1px solid var(--line,#ccd);border-radius:12px;padding:8px 10px;margin:8px 0;background:var(--card2,rgba(120,130,255,.08))}
+.pr-bar{height:8px;border-radius:99px;background:rgba(127,127,127,.25);overflow:hidden;position:relative}
+.pr-bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--accent,#2f6fed);transition:width .4s ease}
+.pr-bar.run::after{content:"";position:absolute;top:0;bottom:0;width:30%;left:-30%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);animation:prSweep 1.2s linear infinite}
+@keyframes prSweep{to{left:100%}}
+.pr-busy-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-weight:600}
+@media (prefers-reduced-motion:reduce){.pr-bar.run::after{animation:none;left:0;width:100%;opacity:.25}}
+
+/* Conferência lado a lado: foto com destaque vermelho e, ao lado, o que o app leu para a pessoa confirmar ou digitar */
+.pr-ck{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+@media (max-width:720px){.pr-ck{grid-template-columns:1fr}}
+.pr-ck-img{position:relative;line-height:0;border:1px solid var(--line,#ccd);border-radius:10px;overflow:hidden}
+.pr-ck-img img{width:100%;height:auto;display:block}
+.pr-ck-box{position:absolute;border:3px solid #d92d20;background:rgba(217,45,32,.16);border-radius:4px;pointer-events:none;box-sizing:border-box}
+.pr-ck-box.ok{border-color:#12805c;background:rgba(18,128,92,.12)}
+.pr-ck-box.on{outline:3px solid #ffb703;outline-offset:2px}
+.pr-ck-row{border:1px solid var(--line,#ccd);border-radius:12px;padding:8px 10px;margin:0 0 8px;background:var(--card,#fff)}
+.pr-ck-row.doubt{border-color:#d92d20;border-width:2px}
+.pr-ck-row canvas{max-width:100%;height:auto;display:block;border-radius:6px;margin:4px 0;border:1px solid var(--line,#ccd)}
+.pr-ck-head{display:flex;justify-content:space-between;gap:8px;align-items:center;font-weight:700}
+.pr-ck-read b{color:#d92d20}.pr-ck-row:not(.doubt) .pr-ck-read b{color:inherit}
+.pr-ck-act{display:flex;gap:6px;margin-top:6px}.pr-ck-act input{flex:1;min-width:0;font-size:1.05em}

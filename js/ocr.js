@@ -9,6 +9,8 @@ PeppeGuard.mod("ocr");
 
 let worker = null;
 const OCR_PASSES = [{ pre: "desk", psm: "3", idpass: true }, { pre: "deskupadapt", psm: "11" }, { pre: "desknorm", psm: "11" }];
+// Passadas extras, só quando as 3 primeiras não deram o valor ou discordaram dele (foto difícil): desempate por mais votos, sem atrasar quem já leu bem
+const OCR_EXTRA = [{ pre: "deskupnorm", psm: "11" }, { pre: "deskupnorm", psm: "6" }];
 const OCR_TIMEOUT = 45000;
 const ocrSimd = () => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch { return false; } };
 const ocrFromFile = () => location.protocol === "file:";   // o navegador não deixa criar o motor (Web Worker) numa página aberta direto do arquivo
@@ -31,7 +33,9 @@ function prep(im, mode) {
   const minW = /up/.test(mode) ? 1400 : 0, k = minW && im.width < minW ? minW / im.width : 1;
   const c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
   const x = c.getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high"; x.drawImage(im, 0, 0, c.width, c.height);
-  return enhance(/desk/.test(mode) ? deskew(c) : c, mode);
+  const d = /desk/.test(mode) ? deskew(c) : c, out = enhance(d, mode);
+  out.geom = { W: c.width, H: c.height, nw: out.width, nh: out.height, rad: d.angle ? -d.angle * Math.PI / 180 : 0 };   // para levar a posição das palavras de volta à foto original (destaque lado a lado)
+  return out;
 }
 // Endireita foto inclinada: testa ângulos de -8° a +8° e fica com o que deixa as linhas de texto mais "afiadas" no perfil horizontal
 function skewAngle(c) {
@@ -103,11 +107,19 @@ async function idRegion(words, src) {
   return out;
 }
 
+// Releitura só do trecho do valor (ou da data/hora): recorte ampliado + só dígitos/pontuação → texto bem mais firme que a leitura da página toda
+async function ocrFieldRead(im, box, kind) {
+  const W = im.width, H = im.height, b = [box[0] * W, box[1] * H, box[2] * W, box[3] * H], out = [];
+  await worker.setParameters({ tessedit_pageseg_mode: "7", tessedit_char_whitelist: kind === "at" ? "0123456789:/ -" : "0123456789.,R$ " });
+  try { for (const mode of ["none", "norm", "adapt"]) { const r = await worker.recognize(enhance(cropScale(im, b, 700), mode), {}, { text: true }); out.push(r.data.text.replace(/\s+/g, " ").trim()); } }
+  finally { await worker.setParameters({ tessedit_char_whitelist: "", tessedit_pageseg_mode: "3" }); }
+  return out;
+}
 async function ocrRunPass(im, { pre = "none", psm = "3", idpass = false } = {}) {
   const t0 = performance.now(), c = prep(im, pre);
   await worker.setParameters({ tessedit_pageseg_mode: String(psm), preserve_interword_spaces: "1" });
   const r = await worker.recognize(c, {}, { text: true, blocks: true });
-  const words = []; for (const b of r.data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const w of l.words || []) words.push({ t: w.text, c: Math.round(w.confidence), b: [w.bbox.x0, w.bbox.y0, w.bbox.x1, w.bbox.y1] });
+  const words = []; for (const b of r.data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const w of l.words || []) { const b = [w.bbox.x0, w.bbox.y0, w.bbox.x1, w.bbox.y1]; words.push({ t: w.text, c: Math.round(w.confidence), b, n: C.ocrUnrotate(b, c.geom) }); }
   let idreads = [];
   if (idpass) idreads = await idRegion(words, c);
   return { text: r.data.text, words, idreads, ms: Math.round(performance.now() - t0), w: c.width, h: c.height };
@@ -121,15 +133,47 @@ async function ocrTimed(im, p) {
 }
 /* Lê a foto em até 3 passadas. onPass(juncao, i, total) é chamado a cada passada (a tela vai se preenchendo).
  * runPass é injetável (testes). Pára cedo quando duas passadas já concordam em valor e dia e o ID está confiável. */
-async function ocrScanImage(file, { onPass, runPass, passes, isCancelled } = {}) {
+async function ocrScanImage(file, { onPass, runPass, passes, isCancelled, extras, runField } = {}) {
   if (!runPass && ocrFromFile()) return { merged: null, passes: [], failed: 0, texts: [], fromFile: true };
   const list = passes || OCR_PASSES, im = runPass ? null : await ocrDecode(file), got = []; let merged = null, failed = 0;
   for (let i = 0; i < list.length; i++) {
     if (isCancelled && isCancelled()) break;
-    try { const r = runPass ? await runPass(file, list[i], i) : await ocrTimed(im, list[i]); got.push({ text: r.text || "", reads: r.idreads || [] }); }
+    try { const r = runPass ? await runPass(file, list[i], i) : await ocrTimed(im, list[i]); got.push({ text: r.text || "", reads: r.idreads || [], words: r.words || [] }); }
     catch (e) { failed++; PeppeGuard.log("ocr:pass" + i, e); continue; }
-    merged = C.ocrMerge(got); if (onPass) onPass(merged, i + 1, list.length, got.map(x => x.text));
+    merged = C.ocrMerge(got); if (onPass) onPass(merged, i + 1, list.length, got.map(x => x.text), got);
     if (got.length >= 2 && merged.amount > 0 && merged.ocr.amountVotes >= 2 && merged.ocr.atVotes >= 2 && !merged.ocr.conflicts.length && (merged.e2e ? merged.ocr.conf === "alta" : i >= 1)) break;
+  }
+  const ex = extras || (passes ? [] : OCR_EXTRA), hard = m => !m || !(m.amount > 0) || (m.ocr && m.ocr.conflicts.includes("amount"));
+  if (ex.length && got.length && hard(merged)) for (let k = 0; k < ex.length; k++) {
+    if (isCancelled && isCancelled()) break;
+    try { const r = runPass ? await runPass(file, ex[k], list.length + k) : await ocrTimed(im, ex[k]); got.push({ text: r.text || "", reads: r.idreads || [], words: r.words || [] }); }
+    catch (e) { failed++; PeppeGuard.log("ocr:extra" + k, e); continue; }
+    merged = C.ocrMerge(got); if (onPass) onPass(merged, list.length + k + 1, list.length + ex.length, got.map(x => x.text));
+    if (!hard(merged) && merged.ocr.amountVotes >= 2) break;
+  }
+  // Valor ainda duvidoso: relê só o trecho do valor (recorte ampliado, só dígitos) e conta como mais um voto
+  const dbt = m => !m || !(m.amount > 0) || (m.ocr && (m.ocr.conflicts.includes("amount") || m.ocr.amountVotes < 2));
+  if (got.length && dbt(merged) && !(isCancelled && isCancelled())) {
+    const loc = C.ocrLocate(got, merged).find(f => f.key === "amount");
+    if (loc && loc.box && (runField || im)) {
+      try {
+        const reads = runField ? await runField(file, loc.box, "amount") : await ocrFieldRead(im, loc.box, "amount"), txt = (reads || []).map(C.moneyFromRead).filter(Boolean);
+        txt.forEach(v => got.push({ text: "Valor " + v, reads: [], words: [], field: true }));
+        if (txt.length) { merged = C.ocrMerge(got); merged.ocr.fieldReads = txt.length; if (onPass) onPass(merged, list.length + ex.length, list.length + ex.length, got.map(x => x.text), got); }
+      } catch (e) { PeppeGuard.log("ocr:field", e); }
+    }
+  }
+  // Dia lido mas horário descartado (as passadas não concordaram): relê só o trecho da data/hora e aceita o horário se 2+ leituras do recorte forem iguais
+  if (got.length && merged && merged.at && merged.ocr && merged.ocr.timeDropped && !(isCancelled && isCancelled())) {
+    const loc = C.ocrLocate(got, merged).find(f => f.key === "at");
+    if (loc && loc.box && (runField || im)) {
+      try {
+        const reads = runField ? await runField(file, loc.box, "at") : await ocrFieldRead(im, loc.box, "at"), cnt = new Map();
+        (reads || []).map(C.timeFromRead).filter(Boolean).forEach(v => cnt.set(v, (cnt.get(v) || 0) + 1));
+        const srt = [...cnt.entries()].sort((a, b) => b[1] - a[1]), top = srt[0];
+        if (top && top[1] >= 2 && (!srt[1] || top[1] > srt[1][1])) { const d = new Date(merged.at), [h, mi] = top[0].split(":").map(Number); d.setHours(h, mi, 0, 0); merged.at = d.toISOString(); merged.ocr.timeDropped = false; merged.ocr.conflicts = merged.ocr.conflicts.filter(x => x !== "time"); merged.ocr.fieldTime = top[1]; if (onPass) onPass(merged, list.length + ex.length, list.length + ex.length, got.map(x => x.text), got); }
+      } catch (e) { PeppeGuard.log("ocr:fieldtime", e); }
+    }
   }
   return { merged, passes: got, failed, texts: got.map(x => x.text) };
 }

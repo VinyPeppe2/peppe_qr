@@ -167,6 +167,44 @@ PeppeGuard.step("caixa#conf", () => {
   renderBx();
 });
 
+/* ================= Painel de gestão: topo (fechamento), meio (Pix gerados) e fim (comprovantes) numa página só ================= */
+function painelHtml(period) {
+  const now = new Date(), cl = C.closingSummary(charges, now, period), pxd = C.pixLista(charges, now, period, false), px = pxd.rows, E = bxEsc, M = fmtMoney;
+  const stat = (b, l) => '<div class="s"><b>' + E(b) + "</b><span>" + E(l) + "</span></div>";
+  const hm = r => (period === "day" ? "" : new Date(r.ts).toLocaleDateString(LANGTAG[lang], { day: "2-digit", month: "2-digit" }) + " ") + bxHm(r.ts);
+  const top = '<div class="sum">' + stat(cl.created.n + " · " + M(cl.created.total), t("cx_created")) + stat(cl.received.n + " · " + M(cl.received.total), t("cx_received")) + stat(cl.pending.n + " · " + M(cl.pending.total), t("cx_pending")) + stat(String(cl.overdue), t("cx_overdue")) + "</div>" +
+    (cl.byClient.length ? "<h3>" + E(t("pn_cli")) + "</h3><ul>" + cl.byClient.map(r => "<li>" + E(t("pn_cli_row", { c: clientName(r.client), p: M(r.pending), np: r.pendingN, r: M(r.received), nr: r.receivedN })) + "</li>").join("") + "</ul>" : "");
+  const rec = px.filter(r => r.state === "recebido"), mid = '<div class="sum">' + stat(String(px.length), t("cf_n")) + stat(M(px.reduce((a, r) => a + r.amount, 0)), t("cf_total")) + stat(M(rec.reduce((a, r) => a + r.amount, 0)), t("cx_received")) + stat(px.length - rec.length + " · " + M(px.filter(r => r.state !== "recebido").reduce((a, r) => a + r.amount, 0)), t("cx_pending")) + "</div>" +
+    (px.length ? '<table><thead><tr><th>#</th><th>' + E(t("pn_when")) + '</th><th class="v">' + E(t("pn_val")) + "</th><th>" + E(t("pn_client")) + "</th><th>" + E(t("pn_state")) + "</th></tr></thead><tbody>" +
+      px.map(r => '<tr class="' + r.state + '"><td class="n">' + r.n + "</td><td>" + E(hm(r)) + '</td><td class="v">' + E(M(r.amount)) + "</td><td>" + E(bxWho(r)) + '</td><td class="st">' + E(t(BX_PLAIN[r.state]) + (r.state === "recebido" && r.receivedAt ? " " + bxHm(r.receivedAt) : "")) + "</td></tr>").join("") + "</tbody></table>" : "<p class=\"n\">" + E(t("cf_empty")) + "</p>");
+  const [a, b] = [cl.from.getTime(), cl.to.getTime()], pf = (typeof proofs !== "undefined" ? proofs : []).filter(p => { const x = new Date(p.ts).getTime(); return x >= a && x < b; });
+  const pr = C.proofRows(pf, fmtDateTime), sum = pr.reduce((x, r) => x + r.valor, 0), lv = { conferido: "ok", atencao: "wn", evidencia: "ev" }, ll = { conferido: "Conferido", atencao: "Atenção", evidencia: "Só evidência" };
+  const exc = charges.filter(c => c.excess && c.excess.status !== "devolvido" && new Date(c.excess.at).getTime() >= a && new Date(c.excess.at).getTime() < b);
+  const end = '<div class="sum">' + stat(String(pr.length), t("pn_end")) + stat(M(sum), t("cf_total")) + stat(String(pr.filter(r => r.situacao === "atencao").length), "Atenção") + stat(exc.length ? exc.length + " · " + M(exc.reduce((x, c) => x + c.excess.amount, 0)) : "0", t("pn_excess_t")) + "</div>" +
+    (exc.length ? "<ul>" + exc.map(c => "<li>" + E(t("pn_excess") + " " + M(c.excess.amount) + (c.excess.payer ? " — " + c.excess.payer : "") + " (" + (c.ref || c.code || "") + ")") + "</li>").join("") + "</ul>" : "") +
+    (pr.length ? '<table><thead><tr><th>' + E(t("pn_when")) + "</th><th>" + E(t("pn_client")) + '</th><th class="v">' + E(t("pn_val")) + "</th><th>" + E(t("pn_state")) + "</th></tr></thead><tbody>" +
+      pr.map(r => "<tr><td>" + E(r.data) + "</td><td><b>" + E(r.cliente) + "</b> " + E(r.descricao) + '</td><td class="v">' + E(M(r.valor)) + '</td><td class="st ' + (lv[r.situacao] || "ev") + '">' + E(ll[r.situacao] || "—") + "</td></tr>").join("") + "</tbody></table>" : "<p class=\"n\">" + E(t("pn_noproof")) + "</p>");
+  const name = typeof pixProfile !== "undefined" && pixProfile && pixProfile.name ? pixProfile.name : "Leitor QR Peppe";
+  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + E(t("pn_title") + " — " + name) + "</title><style>" +
+    "@page{size:A4;margin:10mm}*{box-sizing:border-box}body{margin:0;padding:16px;font:14px/1.4 system-ui,Segoe UI,Arial,sans-serif;color:#15202e;background:#f4f6fb}.w{max-width:1050px;margin:0 auto}h1{font-size:22px;margin:0}.sub{color:#5b6b80;margin:2px 0 14px}" +
+    "section{background:#fff;border:1px solid #d7dde7;border-radius:14px;padding:12px 14px;margin:0 0 14px}h2{font-size:16px;margin:0 0 8px;color:#1b4fd1}h3{font-size:14px;margin:10px 0 4px}ul{margin:4px 0 8px;padding-left:20px}" +
+    ".sum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 10px}.s{border:1px solid #cfd6df;border-radius:10px;padding:8px 10px;background:#fafbfd}.s b{display:block;font-size:18px}.s span{color:#5b6b80;font-size:12px}" +
+    "table{width:100%;border-collapse:collapse}th,td{padding:6px;border-bottom:1px solid #e3e7ee;text-align:left;vertical-align:top}th{font-size:12px;color:#5b6b80;background:#f4f7fa}td.n{width:28px;color:#5b6b80}.v{text-align:right;white-space:nowrap;font-weight:700}" +
+    "tr.recebido td.st,.ok{color:#0a7d5a;font-weight:600}tr.foto td.st,.wn{color:#b7791f;font-weight:600}tr.pendente td.st{color:#b4231b;font-weight:600}.ev{color:#6b7280}tr{page-break-inside:avoid}p.n{color:#5b6b80}.ft{color:#5b6b80;font-size:12px}" +
+    "@media(max-width:620px){.sum{grid-template-columns:repeat(2,1fr)}}@media print{body{background:#fff;padding:0}section{break-inside:auto}}</style></head><body><div class=\"w\"><h1>" + E(t("pn_title")) + '</h1><div class="sub">' + E(name + " · " + t("cx_" + period) + " · " + t("pdf_generated", { d: now.toLocaleString(LANGTAG[lang]) })) + "</div>" +
+    "<section><h2>" + E(t("pn_top")) + "</h2>" + top + "</section><section><h2>" + E(t("pn_mid")) + "</h2>" + mid + "</section><section><h2>" + E(t("pn_end")) + "</h2>" + end + '</section><p class="ft">' + E(t("pn_foot")) + "</p></div></body></html>";
+}
+function painelOpen() { $("pnFrame").srcdoc = painelHtml($("pnPeriod").value || "day"); $("pnModal").classList.remove("hidden"); $("pnClose").focus(); }
+function painelClose() { $("pnModal").classList.add("hidden"); $("pnFrame").srcdoc = ""; }
+PeppeGuard.step("caixa#painel", () => {
+  $("pnPeriod").onchange = () => { $("pnFrame").srcdoc = painelHtml($("pnPeriod").value || "day"); };
+  $("pnClose").onclick = painelClose; $("pnClose2").onclick = painelClose;
+  $("pnPrint").onclick = () => { try { const w = $("pnFrame").contentWindow; w.focus(); w.print(); } catch { toast(t("cf_print_fail")); } };
+  $("pnSave").onclick = () => downloadBlob(new Blob([painelHtml($("pnPeriod").value || "day")], { type: "text/html;charset=utf-8" }), "painel-leitor-qr-peppe-" + stamp() + ".html");
+  $("pnModal").addEventListener("click", e => { if (e.target === $("pnModal")) painelClose(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("pnModal").classList.contains("hidden")) painelClose(); });
+});
+
 PeppeGuard.step("caixa#1", () => {
   $("clPeriod").onchange = renderClosing;
   $("clCopy").onclick = () => copyText(closingText(), t("cx_copied"));

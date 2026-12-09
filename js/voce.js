@@ -215,6 +215,7 @@ PeppeGuard.step("voce#1", () => {
   qm.addEventListener("change", e => { const i = e.target.closest("input[data-q]"); if (!i) return; const src = $(i.dataset.q); src.checked = i.dataset.inv ? !i.checked : i.checked; src.dispatchEvent(new Event("change", { bubbles: true })); });
   qm.addEventListener("click", e => e.stopPropagation());
   document.addEventListener("click", qClose); document.addEventListener("keydown", e => { if (e.key === "Escape" && !qm.classList.contains("hidden")) { qClose(); } });
+  $("voceMenuProofs").onclick = () => { qClose(); painelOpen(); };
   $("voceMenuAll").onclick = () => { qClose(); voceFocus = false; renderVoce(); go("settings"); };
   const toolToggle = k => () => { voceTool = voceTool === k ? "" : k; renderVoce(); if (voceTool === "wa") $("voceWaNum").focus(); if (voceTool === "adj") $("voceAdjVal").focus(); };
   $("voceToolWa").onclick = toolToggle("wa"); $("voceToolAdj").onclick = toolToggle("adj");
