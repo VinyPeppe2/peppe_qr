@@ -238,8 +238,8 @@ function currentMatch() { return ps && ps.matches.find(m => m.chargeId === $("pr
 /* Valor do comprovante diferente do da cobrança: texto claro com os dois valores e a diferença (ou "" se bate / não há valor lido). */
 function proofDiverge(m) {
   const c = m && charges.find(x => x.id === m.chargeId), a = ps && ps.rec && ps.rec.amount; if (!c || !(a > 0)) return "";
-  const dc = Math.round(a * 100) - Math.round(c.amount * 100); if (!dc) return "";
-  return t("pr_diverge", { rec: fmtMoney(a), ch: fmtMoney(c.amount), d: fmtMoney(Math.abs(dc) / 100), s: t(dc > 0 ? "pr_div_more" : "pr_div_less") });
+  const due = C.payRest(c) || c.amount, dc = Math.round(a * 100) - Math.round(due * 100); if (!dc) return "";
+  return t("pr_diverge", { rec: fmtMoney(a), ch: fmtMoney(due), d: fmtMoney(Math.abs(dc) / 100), s: t(dc > 0 ? "pr_div_more" : "pr_div_less") });
 }
 /* O vendedor não lê o detalhe: valor diferente vira aviso na cara — modal, toast e voz (uma vez por cobrança+valor, para não repetir a cada releitura). */
 function proofDivergeAlert(m, dv) {
@@ -271,7 +271,8 @@ const ckName = k => t("pr_ck_" + k);
 function proofCheckBuild(sess) {
   const wrap = $("prCheck"); if (!wrap) return;
   if (ps !== sess || !sess.ocrPasses || !sess.ocrMerged || sess.docType === "boleto" || sess.docType === "nota") { wrap.classList.add("hidden"); return; }
-  sess.fields = C.ocrLocate(sess.ocrPasses, sess.ocrMerged).filter(f => f.key !== "payee" || f.box); sess.checks = sess.checks || {};
+  const mc = currentMatch(), cc = mc && charges.find(x => x.id === mc.chargeId) || charges.find(x => x.id === ($("prCharge") && $("prCharge").value));
+  sess.fields = C.ocrLocate(sess.ocrPasses, sess.ocrMerged, cc ? { charge: C.payRest(cc) || cc.amount } : null).filter(f => f.key !== "payee" || f.box); sess.checks = sess.checks || {};
   if (!sess.fields.some(f => f.box || f.doubt)) { wrap.classList.add("hidden"); return; }
   if (!sess.ckUrl) sess.ckUrl = URL.createObjectURL(sess.ocrFile || sess.file);
   $("prCkImg").src = sess.ckUrl; wrap.classList.remove("hidden"); const plain = $("prImg"); if (plain && sess.fields.some(f => f.box)) plain.classList.add("hidden");
@@ -288,18 +289,19 @@ async function proofCheckCrop(sess, f, cv) {
 function proofCheckRender(sess) {
   if (ps !== sess) return; const list = $("prCkList"), boxes = $("prCkBoxes"); list.replaceChildren(); boxes.replaceChildren();
   sess.fields.forEach(f => {
-    const chk = sess.checks[f.key], doubt = f.doubt && !chk, status = chk ? (chk.by === "digitou" ? t("pr_ck_typed") : t("pr_ck_done")) : f.doubt ? t("pr_ck_look") : t("pr_ck_sure");
+    const chk = sess.checks[f.key], doubt = f.doubt && !chk, status = chk && f.suggested && chk.by !== "digitou" ? t("pr_ck_sug_done") : chk ? (chk.by === "digitou" ? t("pr_ck_typed") : t("pr_ck_done")) : f.doubt ? t("pr_ck_look") : t("pr_ck_sure");
     let bx = null; if (f.box) { bx = el("div", { class: "pr-ck-box" + (doubt ? "" : " ok") }); const pad = 0.004; bx.style.left = (Math.max(0, f.box[0] - pad) * 100) + "%"; bx.style.top = (Math.max(0, f.box[1] - pad) * 100) + "%"; bx.style.width = ((f.box[2] - f.box[0] + pad * 2) * 100) + "%"; bx.style.height = ((f.box[3] - f.box[1] + pad * 2) * 100) + "%"; boxes.append(bx); }
     const inp = el("input", { type: "text", value: chk ? chk.final : f.prop, autocomplete: "off", spellcheck: "false", "aria-label": ckName(f.key), inputmode: f.key === "amount" ? "decimal" : "text" });
     const btn = el("button", { type: "button", class: doubt ? "primary" : "", text: t("pr_ck_btn_ok") });
     const norm = v => String(v).replace(/\s+/g, " ").trim().toLowerCase(), refresh = () => { btn.textContent = norm(inp.value) === norm(f.prop) ? t("pr_ck_btn_ok") : t("pr_ck_btn_use"); };
-    inp.oninput = refresh; refresh();
+    inp.oninput = () => { if (f.key === "at") { const v = C.maskDateTime(inp.value); if (v !== inp.value) inp.value = v; } refresh(); }; if (f.key === "at") { inp.inputMode = "numeric"; inp.placeholder = "dd/mm/aaaa hh:mm"; } refresh();
     const go = () => proofCheckSet(sess, f, inp.value);
     btn.onclick = go; inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
     const cv = f.box ? el("canvas", { "aria-hidden": "true" }) : null;
     const row = el("div", { class: "pr-ck-row" + (doubt ? " doubt" : "") },
       el("div", { class: "pr-ck-head" }, el("span", { text: ckName(f.key) }), el("span", { class: doubt ? "bad" : "ok", text: status })),
       cv, el("div", { class: "pr-ck-read" }, el("span", { class: "hint", text: t("pr_ck_read") + " " }), el("b", { text: f.read || t("pr_ck_none") })),
+      f.suggested ? el("p", { class: "pill warn", style: "display:block;white-space:normal;border-radius:12px;padding:6px 10px", role: "note", text: "💡 " + t(f.suggested === "read" ? "pr_ck_sug_read" : "pr_ck_sug_charge") }) : null,
       f.bank ? el("p", { class: "hint", style: "margin:2px 0", text: t("pr_ck_bank_" + f.bank.state, { b: f.bank.name || "", i: f.bank.ispb }) }) : null,
       el("div", { class: "pr-ck-act" }, inp, btn));
     row.onmouseenter = row.onfocusin = () => { boxes.querySelectorAll(".on").forEach(x => x.classList.remove("on")); if (bx) bx.classList.add("on"); };
@@ -311,9 +313,9 @@ function proofCheckSet(sess, f, raw) {
   let ok = !!val;
   if (f.key === "amount") ok = C.moneyParse(val) > 0; else if (f.key === "at") ok = !!C.parseBrDateTime(val); else if (f.key === "e2e") ok = C.e2eInfo(val.replace(/\s+/g, "")).ok;
   if (!ok) { toast(t("pr_ck_bad")); return; }
-  const same = val.toLowerCase() === String(f.prop).toLowerCase(), by = same ? "confirmou" : "digitou", at = new Date().toISOString();
+  const same = val.toLowerCase() === String(f.prop).toLowerCase(), by = same ? (f.suggested ? "sugestao" : "confirmou") : "digitou", at = new Date().toISOString();
   sess.checks[f.key] = { key: f.key, read: f.read || "", proposed: f.prop, final: val, by, at, conf: f.conf || 0, why: f.why || "" };
-  if (!same) {
+  if (!same || f.suggested) {
     if (f.key === "amount") { $("prAmt").value = C.moneyMask(String(Math.round(C.moneyParse(val) * 100))); proofEdited(); }
     else if (f.key === "e2e") { $("prE2e").value = val.replace(/\s+/g, ""); proofEdited(); }
     else if (f.key === "at") { const iso = C.parseBrDateTime(val); if (!sess.rec) sess.rec = C.parseReceipt(""); sess.rec.at = iso; sess.edited = true; if (sess.ocrMerged) { sess.ocrMerged.at = iso; if (sess.ocrMerged.ocr) { sess.ocrMerged.ocr.timeDropped = false; sess.ocrMerged.ocr.conflicts = (sess.ocrMerged.ocr.conflicts || []).filter(x => x !== "at" && x !== "time"); } } proofRefreshRead(); }
@@ -325,7 +327,7 @@ function proofCheckSet(sess, f, raw) {
 const proofCheckPending = () => (ps && ps.fields ? ps.fields.filter(f => f.doubt && CK_REQ.includes(f.key) && !(ps.checks || {})[f.key]) : []);
 function proofCheckAudit(c, sess, skipped) {
   if (typeof auditLog !== "function") return; const when = new Date().toLocaleString(LANGTAG[lang]);
-  Object.values(sess.checks || {}).forEach(k => { const f = (sess.fields || []).find(x => x.key === k.key); if (!(f && f.doubt) && k.by === "confirmou") return; auditLog("proof_check", c, t("pr_ck_audit", { f: ckName(k.key), r: String(k.read || "—").slice(0, 34), how: t(k.by === "digitou" ? "pr_ck_how_typed" : "pr_ck_how_ok"), v: String(k.final).slice(0, 34), at: new Date(k.at).toLocaleString(LANGTAG[lang]) })); });
+  Object.values(sess.checks || {}).forEach(k => { const f = (sess.fields || []).find(x => x.key === k.key); if (!(f && f.doubt) && k.by === "confirmou") return; auditLog("proof_check", c, t("pr_ck_audit", { f: ckName(k.key), r: String(k.read || "—").slice(0, 34), how: t(k.by === "digitou" ? "pr_ck_how_typed" : k.by === "sugestao" ? "pr_ck_how_sug" : "pr_ck_how_ok"), v: String(k.final).slice(0, 34), at: new Date(k.at).toLocaleString(LANGTAG[lang]) })); });
   if (skipped && skipped.length) auditLog("proof_check", c, t("pr_ck_audit_skip", { f: skipped.map(f => ckName(f.key)).join(", "), at: when }));
 }
 async function proofSave(markPaid) {
@@ -333,8 +335,15 @@ async function proofSave(markPaid) {
   const m = currentMatch(), c = m && charges.find(x => x.id === m.chargeId); if (!c || !ps) return;
   let skipped = [];
   if (markPaid) { const pend = proofCheckPending(); if (pend.length) { if (await uiConfirm(t("pr_ck_pend", { f: pend.map(f => ckName(f.key)).join(", ") }), { ok: t("pr_ck_do"), cancel: t("pr_ck_skip") })) { const w = $("prCheck"); if (w && w.scrollIntoView) w.scrollIntoView({ block: "center", behavior: "smooth" }); return; } skipped = pend; } }
-  const dv = markPaid && proofDiverge(m);
-  if (dv) { if (!(await uiConfirm(dv + "\n\n" + t("pr_confirm_div")))) return; }
+  const dv = markPaid && proofDiverge(m), rest0 = C.payRest(c) || c.amount, recA = ps.rec && ps.rec.amount > 0 ? ps.rec.amount : 0;
+  let asPart = false;
+  if (markPaid && recA > 0 && Math.round(recA * 100) < Math.round(rest0 * 100)) {   // Pix menor que o que falta: em vez de travar, registra como parte e o restante entra por dinheiro, cartão ou outro Pix
+    if (!(await uiConfirm(t("pr_part_q", { rec: fmtMoney(recA), ch: fmtMoney(rest0), rest: fmtMoney(rest0 - recA) }), { ok: t("pr_part_ok"), cancel: t("pr_part_no") }))) return;
+    asPart = true;
+  } else if (markPaid && recA > 0 && Math.round(recA * 100) > Math.round(rest0 * 100)) {   // Pix maior: recebe a cobrança e o que passou vira «a devolver ao cliente» (uma pergunta só)
+    const who = (ps.rec && ps.rec.payer) || "";
+    if (!(await uiConfirm(t("pr_over_q", { rec: fmtMoney(recA), ch: fmtMoney(rest0), ex: fmtMoney(recA - rest0), who: who || t("pr_excess_who") }), { ok: t("pr_over_ok"), cancel: t("pr_part_no") }))) return;
+  } else if (dv) { if (!(await uiConfirm(dv + "\n\n" + t("pr_confirm_div")))) return; }
   else if (markPaid && m.level === "atencao" && !(await uiConfirm(t("pr_confirm_att")))) return;
   const id = newId(), now = new Date().toISOString();
   await proofFiles.put(id, ps.file);
@@ -344,10 +353,10 @@ async function proofSave(markPaid) {
   if (skipped.length) proofs[0].skipped = skipped.map(f => f.key);
   saveProofs();
   c.proofIds = (c.proofIds || []).concat(id).slice(-10); c.proofLevel = m.level; c.dirty = true;
-  if (markPaid) { c.received = true; c.receivedAt = now; }
+  if (markPaid) { if (recA > 0 || c.parts) { C.payAdd(c, { amount: recA > 0 ? recA : rest0, method: "pix", proof: id, at: now }); if (asPart && typeof auditLog === "function") auditLog("pay_part", c, "pix " + fmtMoney(recA) + " · " + t("ch_paid_rest", { p: fmtMoney(C.payPaid(c)), r: fmtMoney(C.payRest(c)) })); } else { c.received = true; c.receivedAt = now; } }
   // Pix maior que a cobrança: o excesso é dinheiro do cliente. Registra para não se perder e lembra de devolver ao PAGADOR (pelo «Devolver Pix» do banco, que volta para a conta de origem).
-  const ex = markPaid && ps.rec && ps.rec.amount > 0 ? Math.round(ps.rec.amount * 100) - Math.round(c.amount * 100) : 0;
-  if (ex > 0) { const who = (ps.rec && ps.rec.payer) || "", ret = await uiConfirm(t("pr_excess_q", { v: fmtMoney(ex / 100), who: who || t("pr_excess_who") }), { ok: t("pr_excess_ret"), cancel: t("pr_excess_later") }); c.excess = { at: now, amount: ex / 100, payer: who, status: ret ? "devolver" : "decidir" }; if (typeof auditLog === "function") auditLog("excess", c, fmtMoney(ex / 100) + (who ? " · " + who : "") + " · " + c.excess.status); toast(t("pr_excess_note"), 7000); }
+  const ex = markPaid && ps.rec && ps.rec.amount > 0 ? Math.round(ps.rec.amount * 100) - Math.round(rest0 * 100) : 0;
+  if (ex > 0) { const who = (ps.rec && ps.rec.payer) || "", prev = c.excess && c.excess.status === "devolver" ? Number(c.excess.amount) || 0 : 0; c.excess = { at: now, amount: Math.round((prev + ex / 100) * 100) / 100, payer: who || (c.excess && c.excess.payer) || "", status: "devolver" }; if (typeof auditLog === "function") auditLog("excess", c, fmtMoney(ex / 100) + (who ? " · " + who : "") + " · a devolver"); toast(t("pr_excess_note"), 7000); }
   saveCharges(); renderCharges(); renderProofs(); if (typeof renderClosing === "function") renderClosing();
   if (typeof cloudPush === "function") cloudPush(c);
   ps.done = c; proofCheckAudit(c, ps, skipped);
@@ -400,7 +409,7 @@ PeppeGuard.step("proof#1", () => {
   const on = (id, fn) => { const e = $(id); if (e) e.onclick = fn; };
   on("proofBtn", () => proofPick(null, false)); on("proofCamBtn", () => proofPick(null, true));
   [["proofFile"], ["proofCam"]].forEach(([id]) => { $(id).onchange = () => { const f = $(id).files && $(id).files[0]; $(id).value = ""; proofStart(f); }; });
-  $("prCharge").onchange = renderProofResult;
+  $("prCharge").onchange = () => { renderProofResult(); if (ps && ps.ocrPasses && !(ps.checks && ps.checks.amount)) proofCheckBuild(ps); };
   $("prAmt").oninput = () => { const m = C.moneyMask($("prAmt").value); if (m !== $("prAmt").value) $("prAmt").value = m; proofEdited(); };
   $("prE2e").oninput = proofEdited;
   $("prImg").onclick = () => $("prImg").classList.toggle("zoom");

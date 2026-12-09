@@ -138,7 +138,7 @@ async function sendWa(c, tpl) {
   if (typeof auditLog === "function") auditLog("msg", c, tpl || "cobranca");
   // Prévia editável antes de abrir o WhatsApp (se o módulo faltar, abre direto)
   if (typeof showWaPreview === "function") showWaPreview({ phone: c.phone, text, who: c.client || "" });
-  else openUrl(C.waLink(c.phone, text));
+  else openUrl(C.waLink(c.phone, text), "peppe_wa");
 }
 function renderTplEditor() {
   const box = $("tplEditor"); if (!box) return;
@@ -212,7 +212,20 @@ function tplPicker(c) {
   sel.onchange = () => { const v = sel.value; sel.value = ""; if (v) sendWa(c, v); };
   return sel;
 }
+/* ---- A devolver ao cliente: dinheiro que passou da cobrança. Fica visível até alguém marcar «Devolvido» (ou o cliente deixar de propósito) ---- */
+function renderExcess() {
+  const box = $("exBox"); if (!box) return; const list = charges.filter(c => c.excess && (c.excess.status === "devolver" || c.excess.status === "decidir")), body = $("exList");
+  box.classList.toggle("hidden", !list.length); body.replaceChildren(); if (!list.length) return;
+  $("exTitle").textContent = t("ex_title", { n: list.length, v: fmtMoney(list.reduce((a, c) => a + (Number(c.excess.amount) || 0), 0)) });
+  const done = (c, st) => { c.excess.status = st; c.excess.doneAt = new Date().toISOString(); c.dirty = true; saveCharges(); if (typeof auditLog === "function") auditLog("excess_" + st, c, fmtMoney(c.excess.amount) + (c.excess.payer ? " · " + c.excess.payer : "")); renderCharges(); if (typeof renderClosing === "function") renderClosing(); };
+  list.forEach(c => body.append(el("div", { class: "batch-item charge" },
+    el("div", { class: "charge-top" }, el("b", { text: fmtMoney(c.excess.amount) + " · " + (c.excess.payer || c.client || t("ex_client")) }), el("span", { class: "hint", text: (c.desc || c.ref || "") })),
+    el("div", { class: "actions" },
+      el("button", { class: "small primary", type: "button", text: t("ex_done"), onclick: () => done(c, "devolvido") }),
+      el("button", { class: "small", type: "button", text: t("ex_keep"), onclick: async () => { if (await uiConfirm(t("ex_keep_q", { v: fmtMoney(c.excess.amount) }), { ok: t("ex_keep_ok"), cancel: t("pr_part_no") })) done(c, "mantido"); } })))));
+}
 function renderCharges() {
+  renderExcess();
   const f = $("chFilter").value, list = charges.filter(c => f === "all" || (f === "received") === !!c.received);
   const s = C.chargesSummary(charges);
   $("chSummary").textContent = t("ch_sum", { p: fmtMoney(s.pending), np: s.nPending, r: fmtMoney(s.received), nr: s.nReceived, over: s.nOverdue ? t("ch_sum_over", { n: s.nOverdue }) : "" });
@@ -224,8 +237,10 @@ function renderCharges() {
       el("div", { class: "charge-top" }, el("b", { text: (c.client ? c.client + " · " : "") + (c.desc || t("ch_noname")) }), el("b", { text: fmtMoney(c.amount) })),
       c.obs ? el("div", { class: "hint charge-obs", text: "🧮 " + c.obs.replace(/\n/g, " · ") }) : null,
       el("div", null, chargeStatus(c), " ", (typeof proofPill === "function" ? proofPill(c) : null), " ", el("span", { class: "hint", text: t("ch_created", { d: new Date(c.ts).toLocaleDateString(LANGTAG[lang]) }) + (c.ref ? " · " + t("ch_ref", { r: c.ref }) : "") + (c.opens ? " · " + t("ch_opened", { n: c.opens }) : "") + (c.bankPaid ? " · " + t("ch_bankpaid") : "") })),
+      !c.received && c.parts && c.parts.length ? el("div", { class: "hint", role: "status", text: "🧩 " + t("ch_paid_rest", { p: fmtMoney(C.payPaid(c)), r: fmtMoney(C.payRest(c)) }) + " (" + c.parts.map(x => t("pay_m_" + x.method) + " " + fmtMoney(x.amount)).join(" + ") + ")" }) : null,
       el("div", { class: "actions" },
-        act(t(c.received ? "ch_unmark" : "ch_mark"), () => { c.received = !c.received; c.dirty = true; c.receivedAt = c.received ? new Date().toISOString() : ""; saveCharges(); if (typeof auditLog === "function") { if (c.received) afterReceived(c, "manual"); else auditLog("unmarked", c, ""); } renderCharges(); if (typeof renderClosing === "function") renderClosing(); if (typeof cloudPush === "function") cloudPush(c); }),
+        !c.received ? act(t("ch_parts_btn"), () => payOpen(c)) : null,
+        act(t(c.received ? "ch_unmark" : "ch_mark"), () => { c.received = !c.received; c.dirty = true; if (!c.received) c.parts = []; c.receivedAt = c.received ? new Date().toISOString() : ""; saveCharges(); if (typeof auditLog === "function") { if (c.received) afterReceived(c, "manual"); else auditLog("unmarked", c, ""); } renderCharges(); if (typeof renderClosing === "function") renderClosing(); if (typeof cloudPush === "function") cloudPush(c); }),
         c.received && typeof makeReceipt === "function" ? act(t("rc_btn"), () => makeReceipt(c)) : null,
         typeof proofPick === "function" ? act(t("pr_btn_short"), () => proofPick(c, false)) : null,
         c.payload ? act(t("ch_wa"), () => sendWa(c)) : null,
@@ -235,6 +250,24 @@ function renderCharges() {
         act(t("ch_del"), async () => { if (!(await uiConfirm(t("ch_del_confirm"), { danger: true }))) return; if (typeof auditLog === "function") auditLog("deleted", c, fmtMoney(c.amount)); charges = charges.filter(x => x !== c); saveCharges(); if (typeof cloudDelete === "function") cloudDelete(c); renderCharges(); if (typeof renderClosing === "function") renderClosing(); }))));
   });
 }
+/* ---- Receber em partes: dinheiro, cartão, outro Pix (o restante de um Pix parcial ou qualquer parte) ---- */
+let payCur = null;
+function payOpen(c) { payCur = c; const rest = C.payRest(c); $("payInfo").textContent = t("pay_rest", { r: fmtMoney(rest), t: fmtMoney(c.amount) }); $("payAmt").value = C.moneyMask(String(Math.round(rest * 100))); $("payMethod").value = "dinheiro"; $("payModal").classList.remove("hidden"); $("payAmt").focus(); $("payAmt").select(); }
+function payClose() { $("payModal").classList.add("hidden"); payCur = null; }
+PeppeGuard.step("pix#pay", () => {
+  $("payAmt").oninput = () => { $("payAmt").value = C.moneyMask($("payAmt").value.replace(/\D/g, "")); };
+  $("payCancel").onclick = payClose; $("payModal").addEventListener("click", e => { if (e.target === $("payModal")) payClose(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("payModal").classList.contains("hidden")) payClose(); });
+  $("payOk").onclick = () => {
+    const c = payCur; if (!c) return; const v = C.moneyParse($("payAmt").value), rest = C.payRest(c);
+    if (!(v > 0)) { toast(t("pay_bad")); return; } if (Math.round(v * 100) > Math.round(rest * 100)) { toast(t("pay_over", { r: fmtMoney(rest) }), 6000); return; }
+    const m = $("payMethod").value, part = C.payAdd(c, { amount: v, method: m }); if (!part) return;
+    const left = C.payRest(c); if (typeof auditLog === "function") auditLog("pay_part", c, t("pay_m_" + m) + " " + fmtMoney(part.amount) + " · " + t("ch_paid_rest", { p: fmtMoney(C.payPaid(c)), r: fmtMoney(left) }));
+    saveCharges(); payClose(); toast(left > 0 ? t("pay_done", { m: t("pay_m_" + m), v: fmtMoney(part.amount), r: fmtMoney(left) }) : t("pay_full"), 6000);
+    if (!left && typeof afterReceived === "function") afterReceived(c, "parts");
+    renderCharges(); if (typeof renderClosing === "function") renderClosing(); if (typeof cloudPush === "function") cloudPush(c);
+  };
+});
 PeppeGuard.step("pix#6", () => {
 $("chFilter").onchange = renderCharges;
 renderPixProfile(); renderCharges();

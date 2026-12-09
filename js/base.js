@@ -57,7 +57,7 @@ async function atualizarApp() {
   try { if (window.caches) for (const k of await caches.keys()) if (k !== "peppe-auth") await caches.delete(k); } catch { /* sem cache */ }
   const u = new URL(location.href); u.searchParams.delete("atualizar"); u.searchParams.set("v", Date.now().toString(36)); location.replace(u.toString());
 }
-const APP_VERSION = "6.76.0";
+const APP_VERSION = "6.79.0";
 function loadExpected() {
   const e = jget("peppe-expected", null), out = { items: [] };
   if (e && Array.isArray(e.items)) e.items.slice(0, C.INV_CAP).forEach(x => {
@@ -199,13 +199,13 @@ function updateVoiceBtn() {
 }
 
 /* Abre um link em nova aba. Tenta window.open; se o navegador bloquear (retorna nulo), usa um link real clicado no mesmo toque. */
-function openUrl(u) {
+function openUrl(u, name) {   // name: reaproveita a MESMA aba nas próximas vezes (ex.: WhatsApp), em vez de abrir uma aba nova a cada envio
   let w = null;
-  try { w = window.open(u, "_blank"); } catch { w = null; }
+  try { w = window.open(u, name || "_blank"); } catch { w = null; }
   if (w) { try { w.opener = null; } catch {} return true; }
   try {
     const a = document.createElement("a");
-    a.href = u; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.href = u; a.target = name || "_blank"; a.rel = "noopener noreferrer";
     document.body.appendChild(a); a.click(); a.remove();
     return true;
   } catch { return false; }

@@ -6,6 +6,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-RCfbuXHn9JxdsiLjdTlvCTU3PWVKj3zeb9p91cS0xzE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="theme-color" content="#f1f5fb">
+<div id="payModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="payTitle" style="z-index:85">
+  <div class="modal-card" style="max-width:420px">
+    <h2 id="payTitle" data-i18n="pay_title" style="margin:0 0 6px"></h2>
+    <p id="payInfo" class="hint" role="status"></p>
+    <label><span data-i18n="pay_method"></span>
+      <select id="payMethod"><option value="dinheiro" data-i18n="pay_m_dinheiro"></option><option value="cartao" data-i18n="pay_m_cartao"></option><option value="pix" data-i18n="pay_m_pix"></option><option value="outro" data-i18n="pay_m_outro"></option></select></label>
+    <label><span data-i18n="pay_amt"></span><input id="payAmt" type="text" inputmode="numeric" autocomplete="off"></label>
+    <div class="actions"><button id="payOk" class="primary" type="button" data-i18n="pay_ok"></button><button id="payCancel" type="button" data-i18n="pr_part_no"></button></div>
+  </div>
+</div>
 <div id="pnModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pnTitle" style="z-index:80">
   <div class="modal-card" style="max-width:1100px;width:98vw;max-height:96vh">
     <div class="history-head"><h2 id="pnTitle" style="margin:0" data-i18n="pn_title"></h2>
@@ -394,6 +404,7 @@
     <input id="proofFile" type="file" accept="application/pdf,image/*" class="hidden" tabindex="-1" aria-hidden="true">
     <input id="proofCam" type="file" accept="image/*" capture="environment" class="hidden" tabindex="-1" aria-hidden="true">
     <p id="chSummary" class="hint" aria-live="polite"></p>
+    <div id="exBox" class="hidden" role="region" aria-labelledby="exTitle" style="border:2px solid #d92d20;border-radius:12px;padding:8px 10px;margin:6px 0"><b id="exTitle"></b><p class="hint" data-i18n="ex_hint"></p><div id="exList"></div></div>
     <div id="chList" class="batch-list"></div>
     <p class="hint" data-i18n="ch_note"></p>
     <details class="pix-adv" id="proofBox"><summary id="proofSummary" data-i18n="pr_box"></summary>

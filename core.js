@@ -674,11 +674,29 @@
     if (d === null) return { state: "pending", days: null };
     return { state: d < 0 ? "overdue" : d === 0 ? "today" : "scheduled", days: d };
   }
+  /* ---------- Pagamento em partes: parte em Pix, parte em dinheiro/cartão/outro Pix. c.parts = [{at, amount, method, proof?}] ---------- */
+  const PAY_METHODS = ["pix", "dinheiro", "cartao", "outro"];
+  function payPaid(c) { return Math.round(((c && c.parts) || []).reduce((a, p) => a + (Number(p.amount) || 0), 0) * 100) / 100; }
+  // quanto ainda falta receber (cobrança já marcada como recebida, mesmo sem partes, não deve nada)
+  function payRest(c) { if (!c) return 0; if (c.received && !(c.parts && c.parts.length)) return 0; return Math.max(0, Math.round(((Number(c.amount) || 0) - payPaid(c)) * 100) / 100); }
+  function payAdd(c, p) {
+    const amt = Math.round(Math.min(Number(p && p.amount) || 0, payRest(c)) * 100) / 100; if (!(amt > 0)) return null;
+    const part = { at: (p && p.at) || new Date().toISOString(), amount: amt, method: PAY_METHODS.includes(p && p.method) ? p.method : "outro" }; if (p && p.proof) part.proof = p.proof;
+    (c.parts = c.parts || []).push(part); c.dirty = true;
+    if (payRest(c) <= 0.004) { c.received = true; c.receivedAt = part.at; }
+    return part;
+  }
+  // Máscara de data/hora enquanto digita: 08122026 → 08/12/2026 · 081220261755 → 08/12/2026 17:55
+  function maskDateTime(str) {
+    const d = String(str || "").replace(/\D/g, "").slice(0, 12); let o = d.slice(0, 2);
+    if (d.length > 2) o += "/" + d.slice(2, 4); if (d.length > 4) o += "/" + d.slice(4, 8); if (d.length > 8) o += " " + d.slice(8, 10); if (d.length > 10) o += ":" + d.slice(10, 12);
+    return o;
+  }
   function chargesSummary(list, now) {
     const s = { pending: 0, received: 0, nPending: 0, nReceived: 0, nOverdue: 0 };
     (list || []).forEach(c => {
       if (c.received) { s.received += c.amount; s.nReceived++; return; }
-      s.pending += c.amount; s.nPending++;
+      s.pending += payRest(c); s.received += payPaid(c); s.nPending++;
       const st = chargeState(c, now).state;
       if (st === "overdue" || st === "expired") s.nOverdue++;
     });
@@ -926,19 +944,24 @@
   const round2 = x => Math.round(x * 100) / 100;
   function closingSummary(list, now, kind) {
     const [a, b] = periodRange(kind, now), within = iso => { const t = new Date(iso).getTime(); return Number.isFinite(t) && t >= a.getTime() && t < b.getTime(); };
-    const s = { from: a, to: b, created: { n: 0, total: 0 }, received: { n: 0, total: 0 }, pending: { n: 0, total: 0 }, overdue: 0, byClient: [] };
+    const s = { from: a, to: b, created: { n: 0, total: 0 }, received: { n: 0, total: 0 }, pending: { n: 0, total: 0 }, overdue: 0, byClient: [], byMethod: {}, partial: 0, excess: { n: 0, total: 0 } };
     const map = new Map();
     const row = name => { const k = name || ""; if (!map.has(k)) map.set(k, { client: k, pendingN: 0, pending: 0, receivedN: 0, received: 0 }); return map.get(k); };
     (list || []).forEach(c => {
       if (within(c.ts)) { s.created.n++; s.created.total += c.amount; }
+      if (c.excess && (c.excess.status === "devolver" || c.excess.status === "decidir")) { s.excess.n++; s.excess.total += Number(c.excess.amount) || 0; }   // dinheiro do cliente em mãos: obrigação até marcar como devolvido
+      const parts = c.parts || [], by = (m, v) => { s.byMethod[m] = (s.byMethod[m] || 0) + v; };
       if (c.received) {
         if (within(c.receivedAt || c.ts)) { s.received.n++; s.received.total += c.amount; const r = row(c.client); r.receivedN++; r.received += c.amount; }
+        if (parts.length) parts.forEach(p => { if (within(p.at)) by(p.method, p.amount); }); else if (within(c.receivedAt || c.ts)) by("pix", c.amount);
       } else {
-        s.pending.n++; s.pending.total += c.amount; const r = row(c.client); r.pendingN++; r.pending += c.amount;
+        parts.forEach(p => { if (within(p.at)) { s.received.total += p.amount; row(c.client).received += p.amount; by(p.method, p.amount); } });
+        if (parts.length) s.partial++;
+        const rest = payRest(c); s.pending.n++; s.pending.total += rest; const r = row(c.client); r.pendingN++; r.pending += rest;
         const st = chargeState(c, now).state; if (st === "overdue" || st === "expired") s.overdue++;
       }
     });
-    ["created", "received", "pending"].forEach(k => { s[k].total = round2(s[k].total); });
+    ["created", "received", "pending"].forEach(k => { s[k].total = round2(s[k].total); }); s.excess.total = round2(s.excess.total);
     s.byClient = Array.from(map.values()).map(r => Object.assign(r, { pending: round2(r.pending), received: round2(r.received) }))
       .sort((x, y) => (y.pending - x.pending) || (y.received - x.received) || x.client.localeCompare(y.client));
     return s;
@@ -1273,7 +1296,7 @@
     const dt = new Date(y, mo - 1, d, h, mi); if (dt.getMonth() !== mo - 1 || dt.getDate() !== d) return "";
     return dt.toISOString();
   }
-  function ocrLocate(passes, merged) {
+  function ocrLocate(passes, merged, hint) {
     const m = merged || {}, oc = m.ocr || {}, out = [], fix = s => String(s).replace(/[Oo]/g, "0").replace(/[lI|!]/g, "1"), N = w => w.n || null;
     const all = []; (passes || []).forEach((p, pi) => (p.words || []).forEach((w, wi) => { if (N(w) && w.t) all.push({ w, pi, wi, p }); }));
     const union = list => [Math.min(...list.map(x => N(x.w)[0])), Math.min(...list.map(x => N(x.w)[1])), Math.max(...list.map(x => N(x.w)[2])), Math.max(...list.map(x => N(x.w)[3]))];
@@ -1288,8 +1311,14 @@
       const top = cands0.reduce((mx, x) => Math.max(mx, score(x)), -1), cands = cands0.filter(x => score(x) === top), hit = cands0.filter(x => money(x.w.t) === cents && score(x) > 0), pick = cents ? best(hit) : null, any = pick || best(cands);
       const conflict = (oc.conflicts || []).includes("amount"), votes = oc.amountVotes || 0;
       let doubt = false, why = "";
-      if (!cents) { doubt = true; why = "missing"; } else if (conflict) { doubt = true; why = "conflict"; } else if (votes < 2) { doubt = true; why = "votes"; } else if (pick && pick.w.c < 75) { doubt = true; why = "conf"; } else if (!pick) { doubt = true; why = "nobox"; }
-      out.push({ key: "amount", read: any ? any.w.t : "", prop: cents ? (cents / 100).toFixed(2).replace(".", ",") : "", box: any ? N(any.w) : null, conf: any ? any.w.c : 0, doubt, why });
+      if (!cents) { doubt = true; why = "missing"; } else if (conflict) { doubt = true; why = "conflict"; } else if (votes < 2) { doubt = true; why = "votes"; } else if (pick && pick.w.c < 75) { doubt = true; why = "conf"; } 
+      // Sugestão pelo valor da cobrança (só agiliza; a pessoa sempre confere na foto e confirma): sem leitura nenhuma, ou quando uma das leituras em conflito é igual à cobrança
+      let prop = cents ? (cents / 100).toFixed(2).replace(".", ",") : "", sug = "";
+      if (!cents && hint && hint.charge > 0) {
+        const cc = Math.round(hint.charge * 100), reads = (passes || []).map(p => ocrExtract(p.text, p.reads).amount).filter(a => a > 0).map(a => Math.round(a * 100));
+        if (!reads.length) { prop = (cc / 100).toFixed(2).replace(".", ","); sug = "charge"; } else if (reads.includes(cc)) { prop = (cc / 100).toFixed(2).replace(".", ","); sug = "read"; }
+      }
+      out.push({ key: "amount", read: any ? any.w.t : "", prop, box: any ? N(any.w) : null, conf: any ? any.w.c : 0, doubt: doubt || !!sug, why: sug ? "suggested" : why, suggested: sug });
     }
     // data e hora
     {
@@ -1324,13 +1353,24 @@
     }
     return out;
   }
+  /* Voto por posição do dígito, pesado pela confiança de cada leitura: «78,60», «78,80» e «79,60» (cada passada errou um dígito diferente) resultam em 78,60.
+     Só vale com 3+ leituras do mesmo tamanho e maioria (>50% do peso) em CADA posição; o resultado entra como PROPOSTA, sempre marcada para conferir. */
+  function ocrCharVote(cands) {
+    const g = new Map(); (cands || []).forEach(c => { const sx = String(Math.round(c.cents)); if (!/^\d{2,}$/.test(sx)) return; const a = g.get(sx.length) || []; a.push({ s: sx, w: c.w > 0 ? c.w : 50 }); g.set(sx.length, a); });
+    let best = null; g.forEach(a => { const tw = a.reduce((z, x) => z + x.w, 0); if (!best || tw > best.tw) best = { a, tw }; });
+    if (!best || best.a.length < 3) return null;
+    let out = ""; for (let i = 0; i < best.a[0].s.length; i++) { const sc = {}; best.a.forEach(x => { sc[x.s[i]] = (sc[x.s[i]] || 0) + x.w; }); const [d, wv] = Object.entries(sc).sort((x, y) => y[1] - x[1])[0]; if (wv * 2 <= best.tw) return null; out += d; }
+    return { cents: parseInt(out, 10), support: best.a.filter(x => x.s === out).length, n: best.a.length };
+  }
   function ocrMerge(passes) {
     const outs = (passes || []).map(p => ocrExtract(p.text, p.reads)), m = parseReceipt("");
     m.ocr = { passes: outs.length, conflicts: [], amountVotes: 0, atVotes: 0, conf: "baixa", tailRisk: false };
     if (!outs.length) return m;
     const tally = (vals, keyf) => { const c = new Map(); vals.forEach(v => { const k = keyf(v); c.set(k, (c.get(k) || { v, n: 0 })); c.get(k).n++; }); return [...c.values()]; };
     const am = tally(outs.filter(o => o.amount > 0).map(o => o.amount), v => Math.round(v * 100));
-    if (am.length === 1) { m.amount = am[0].v; m.ocr.amountVotes = am[0].n; } else if (am.length > 1) { am.sort((a, b) => b.n - a.n); if (am[0].n >= 3 && am[1].n <= 1) { m.amount = am[0].v; m.ocr.amountVotes = am[0].n; m.ocr.conflicts.push("amount_minor"); } else m.ocr.conflicts.push("amount"); }   // valor: só vence por maioria clara (3+ leituras iguais contra no máximo 1 de cada outro); mesmo assim fica marcado para conferir
+    if (am.length === 1) { m.amount = am[0].v; m.ocr.amountVotes = am[0].n; } else if (am.length > 1) { am.sort((a, b) => b.n - a.n); if (am[0].n >= 3 && am[1].n <= 1) { m.amount = am[0].v; m.ocr.amountVotes = am[0].n; m.ocr.conflicts.push("amount_minor"); } else { m.ocr.conflicts.push("amount");
+      const cv = ocrCharVote((passes || []).map((p, i) => { const a = outs[i].amount; if (!(a > 0)) return null; const cents = Math.round(a * 100), wd = ((p.words || []).filter(x => x && x.t && /\d[.,]\d{2}$/.test(String(x.t).replace(/O/g, "0")) && x.c >= 0)[0] || {}); return { cents, w: wd.c }; }).filter(Boolean));
+      if (cv) { m.amount = cv.cents / 100; m.ocr.amountVotes = cv.support; m.ocr.charVote = true; } } }   // valor: só vence por maioria clara (3+ leituras iguais contra no máximo 1 de cada outro); mesmo assim fica marcado para conferir
     const dayOf = iso => { const d = new Date(iso); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); };
     const ats = tally(outs.filter(o => o.at).map(o => o.at), dayOf);
     if (ats.length === 1) {
@@ -2230,7 +2270,7 @@
     INV_CAP, INV_KINDS, invKey, splitDelimited, parseExpected, inventoryReport, inventoryLookup, inventoryCsv,
     BATCH_CAP, batchKey, newBatch, batchAdd, batchRows, batchSummary, isProduct, isPay, csvSafe, toCsv, batchToCsv,
     SHORTENERS, BRANDS, brandCheck, analyzeUrl, assess, BANK_SITES, barcodeToLinha, parseWifi, parseVcard, gtinCheck, gtinKind,
-    salesList, salesDash, saleStatus, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, parsePageRange, e2eBank, ISPB, ocrUnrotate, moneyFromRead, timeFromRead, parseBrDateTime, ocrLocate, proofsToCsv, proofsToHtml, proofRows, sniffKind, docType, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
+    salesList, salesDash, saleStatus, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, parsePageRange, ocrCharVote, payPaid, payRest, payAdd, PAY_METHODS, maskDateTime, e2eBank, ISPB, ocrUnrotate, moneyFromRead, timeFromRead, parseBrDateTime, ocrLocate, proofsToCsv, proofsToHtml, proofRows, sniffKind, docType, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
     ymKey, SOBRESCREVE, recKey, conflitoTexto, conflitoPartes, achaFornecedor, fzNorm, PLANO_GRUPOS, PLANO_PADRAO, dreGerencial, dreRalo, curvaABC, planoSugere, planoLista, planoGrupoDe, nfeParcelas, nfceChave, nfceTexto, nfceMatchProdutos, imgQualidade, IMGQ, contasAlertas, contasAlertaTexto, recurringState, cleanRecurring, cleanVoce, stmtNumber, stmtDate, parseStatement, matchStatement, matchContas, maskCpfDisplay, sha256Hex, sha256Bytes, auditAppend, auditVerify, auditHead, e2eInfo, parseReceipt, matchReceipt, normTxt, ocrFixNumbers, ocrFindE2E, ocrVoteE2E, ocrExtract, ocrMerge, ocrPayeeCheck, ocrTextDate, ocrIntAmount, parseMachineReport, STORE_METHODS, cleanStore, storeBalances, storeStockIn, storeCount, storeSell, storeVoid, storeSummary, storeApply, adminOverview, adminStores, reconcileBySector, suggestTermMap, gtinValid, privacyKinds, LOOKUP_HOSTS, lookupQuery, lookupUrl, lookupParse, safeLink, FLOW_ACTIONS, cleanFlows, storeSummaryText, storeReportSpec, fuzzyFind, storeLow, storeCartDesc, reconcileTotals, e2eKey, periodRange, closingSummary, chargesToCsv, fillTemplate, guideDirection, guideBox, guideHint, guideLevel, makeFallback,
     userSlug, nfeCheck, nfeMatch, nfePrice, nfeUnitCost, nfeApply, nfeFmtChave, nfeTitle, nfeGtin,
     BANKS, mod11Boleto, mod10, linhaToBarcode, dueDate, nfeValid, parseBoleto, classify

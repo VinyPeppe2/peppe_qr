@@ -27,7 +27,7 @@ PeppeGuard.step("preview#1", () => {
   $("pvShare").onclick = async () => { try { await navigator.share({ text: $("pvText").value }); closeWaPreview(); } catch { /* cancelou */ } };
   $("pvCopy").onclick = () => copyText($("pvText").value, t("pv_copied"));
   const pvDesktop = () => !(navigator.userAgentData ? navigator.userAgentData.mobile : /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ""));
-  $("pvSend").onclick = () => { openUrl(C.waLink(pvPhone, $("pvText").value, { noAstral: pvDesktop() })); closeWaPreview(); };
+  $("pvSend").onclick = () => { openUrl(C.waLink(pvPhone, $("pvText").value, { noAstral: pvDesktop() }), "peppe_wa"); closeWaPreview(); };
   $("previewModal").addEventListener("click", e => { if (e.target === $("previewModal")) closeWaPreview(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("previewModal").classList.contains("hidden")) closeWaPreview(); });
 });

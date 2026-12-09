@@ -14,7 +14,7 @@ function renderClosing() {
   if (typeof renderBx === "function") renderBx();
   const s = closingData();
   const tiles = [[s.created.n + " · " + fmtMoney(s.created.total), t("cx_created")], [s.received.n + " · " + fmtMoney(s.received.total), t("cx_received")],
-    [s.pending.n + " · " + fmtMoney(s.pending.total), t("cx_pending")], [String(s.overdue), t("cx_overdue")]];
+    [s.pending.n + " · " + fmtMoney(s.pending.total), t("cx_pending")], [String(s.overdue), t("cx_overdue")]].concat(s.excess.n ? [[s.excess.n + " · " + fmtMoney(s.excess.total), t("ex_tile")]] : []);
   $("clStats").replaceChildren(...tiles.map(([b, l]) => el("div", { class: "stat" }, el("b", { text: b }), el("span", { text: l }))));
   const box = $("clClients"); box.replaceChildren();
   if (!s.byClient.length) { box.append(el("p", { class: "hint", text: t("cx_empty") })); return; }
@@ -179,7 +179,7 @@ function painelHtml(period) {
       px.map(r => '<tr class="' + r.state + '"><td class="n">' + r.n + "</td><td>" + E(hm(r)) + '</td><td class="v">' + E(M(r.amount)) + "</td><td>" + E(bxWho(r)) + '</td><td class="st">' + E(t(BX_PLAIN[r.state]) + (r.state === "recebido" && r.receivedAt ? " " + bxHm(r.receivedAt) : "")) + "</td></tr>").join("") + "</tbody></table>" : "<p class=\"n\">" + E(t("cf_empty")) + "</p>");
   const [a, b] = [cl.from.getTime(), cl.to.getTime()], pf = (typeof proofs !== "undefined" ? proofs : []).filter(p => { const x = new Date(p.ts).getTime(); return x >= a && x < b; });
   const pr = C.proofRows(pf, fmtDateTime), sum = pr.reduce((x, r) => x + r.valor, 0), lv = { conferido: "ok", atencao: "wn", evidencia: "ev" }, ll = { conferido: "Conferido", atencao: "Atenção", evidencia: "Só evidência" };
-  const exc = charges.filter(c => c.excess && c.excess.status !== "devolvido" && new Date(c.excess.at).getTime() >= a && new Date(c.excess.at).getTime() < b);
+  const exc = charges.filter(c => c.excess && !["devolvido", "mantido"].includes(c.excess.status) && new Date(c.excess.at).getTime() >= a && new Date(c.excess.at).getTime() < b);
   const end = '<div class="sum">' + stat(String(pr.length), t("pn_end")) + stat(M(sum), t("cf_total")) + stat(String(pr.filter(r => r.situacao === "atencao").length), "Atenção") + stat(exc.length ? exc.length + " · " + M(exc.reduce((x, c) => x + c.excess.amount, 0)) : "0", t("pn_excess_t")) + "</div>" +
     (exc.length ? "<ul>" + exc.map(c => "<li>" + E(t("pn_excess") + " " + M(c.excess.amount) + (c.excess.payer ? " — " + c.excess.payer : "") + " (" + (c.ref || c.code || "") + ")") + "</li>").join("") + "</ul>" : "") +
     (pr.length ? '<table><thead><tr><th>' + E(t("pn_when")) + "</th><th>" + E(t("pn_client")) + '</th><th class="v">' + E(t("pn_val")) + "</th><th>" + E(t("pn_state")) + "</th></tr></thead><tbody>" +

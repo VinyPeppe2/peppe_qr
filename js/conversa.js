@@ -177,7 +177,7 @@ async function cvAcao(s) {
     if (k.length) { cvPush("bot", "Isso parece " + k.join(", ") + ". Por segurança não enviei. Escreva de novo sem esse dado."); return; }
     if (!c.fone) { cvPush("bot", ["Ainda não há WhatsApp do caixa neste aparelho. Peça a quem administra para preencher em **Ajustes › Falar com o caixa**.", "Enquanto isso, esta é a mensagem pronta: «" + msg + "»"]); try { await navigator.clipboard.writeText(msg); cvPush("bot", "Copiei para você colar onde quiser. 📋"); } catch { /* */ } return; }
     if (!(await uiConfirm("Vou abrir o WhatsApp de " + c.nome + " com esta mensagem:\n\n«" + msg + "»\n\nVocê revisa e toca em enviar. Pode continuar?"))) { cvPush("bot", "Tudo bem, não abri nada."); return; }
-    const num = c.fone.length <= 11 ? "55" + c.fone : c.fone; cvPush("bot", "Abri o WhatsApp de " + c.nome + ". Falta só você tocar em enviar. 🙂"); window.open("https://wa.me/" + num + "?text=" + encodeURIComponent(msg), "_blank", "noopener");
+    const num = c.fone.length <= 11 ? "55" + c.fone : c.fone; cvPush("bot", "Abri o WhatsApp de " + c.nome + ". Falta só você tocar em enviar. 🙂"); openUrl("https://wa.me/" + num + "?text=" + encodeURIComponent(msg), "peppe_wa");
   }
 }
 /* QR de pareamento: o mesmo /api/pair da Página do PC (uso único, 2 min). Só funciona com o app aberto pelo servidor e com login. */
