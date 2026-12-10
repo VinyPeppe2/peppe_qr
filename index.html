@@ -6,6 +6,48 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-RCfbuXHn9JxdsiLjdTlvCTU3PWVKj3zeb9p91cS0xzE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="theme-color" content="#f1f5fb">
+<div id="otModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="otTitle" style="z-index:84">
+  <div class="modal-card" style="max-width:1100px;width:98vw;max-height:96vh;overflow:auto">
+    <div class="history-head" style="position:relative"><h2 id="otTitle" style="margin:0" data-i18n="ot_title"></h2>
+      <span class="actions" style="margin:0"><button id="otCfgBtn" class="small" style="min-width:44px;font-size:1.4em;line-height:1" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Configurações" data-i18n-label="ot_cfg">⋮</button><button id="otClose" class="small" style="min-width:44px;font-size:1.2em;line-height:1" type="button" data-i18n-label="rev_close">✕</button></span>
+      <div id="otCfg" class="ot-cfg hidden" role="group">
+        <b data-i18n="ot_cfg"></b>
+        <label class="ot-opt"><input id="otCfgFoco" type="checkbox"> <span data-i18n="ot_cfg_foco"></span></label>
+        <label class="ot-opt"><input id="otCfgVoz" type="checkbox"> <span data-i18n="ot_cfg_voz"></span></label>
+        <label class="ot-opt"><input id="otCfgAprender" type="checkbox"> <span data-i18n="ot_cfg_aprender"></span></label>
+        <label class="ot-opt"><span data-i18n="ot_cfg_rigor"></span> <select id="otCfgRigor"><option value="normal" data-i18n="ot_rig_normal"></option><option value="tudo" data-i18n="ot_rig_tudo"></option></select></label>
+        <p id="otLearnInfo" class="hint"></p><button id="otCfgForget" class="small" type="button" data-i18n="ot_cfg_forget"></button>
+      </div>
+    </div>
+    <p class="hint" data-i18n="ot_hint"></p>
+    <div id="otDrop" class="ot-drop" tabindex="0" role="button" aria-label="Arraste, cole, anexe ou tire foto">
+      <b data-i18n="ot_drop"></b>
+      <div class="actions" style="justify-content:center"><button id="otPick" class="primary" type="button" data-i18n="ot_pick"></button><button id="otCam" type="button" data-i18n="ot_cam"></button><button id="otPaste" type="button" data-i18n="ot_paste"></button></div>
+      <input id="otFile" type="file" accept="image/*,application/pdf,.pdf" class="hidden">
+      <input id="otFileCam" type="file" accept="image/*" capture="environment" class="hidden">
+    </div>
+    <div id="otCamBox" class="hidden">
+      <video id="otVideo" playsinline muted style="width:100%;max-height:60vh;background:#000;border-radius:12px"></video>
+      <p id="otCamMsg" class="hint" role="status" aria-live="polite" style="font-weight:600"></p>
+      <div class="actions"><button id="otCamShot" class="primary" type="button" data-i18n="ot_cam_shot"></button><button id="otCamCancel" type="button" data-i18n="ot_cancel"></button></div>
+    </div>
+    <div id="otWork" class="hidden">
+      <div id="otBusy" class="pr-busy hidden" role="status" aria-live="polite"><div class="pr-bar"><i></i></div><span id="otBusyTxt"></span> <button id="otStop" class="small" type="button" data-i18n="pr_stop"></button></div>
+      <p id="otMsg" class="hint" role="status" aria-live="polite"></p>
+      <div id="otPagesRow" class="hidden" style="display:flex;gap:6px;align-items:center;margin:4px 0"><label for="otPages" class="hint" data-i18n="pr_pages_lbl"></label><input id="otPages" type="text" style="max-width:9em" autocomplete="off"><button id="otPagesGo" class="small" type="button" data-i18n="pr_pages_go"></button></div>
+      <div class="pr-ck">
+        <div id="otPhoto" class="pr-ck-photo hidden"><div class="pr-ck-img"><img id="otImg" alt=""><div id="otBoxes"></div></div></div>
+        <div>
+          <label for="otText" class="hint" data-i18n="ot_text"></label>
+          <textarea id="otText" rows="14" spellcheck="false" style="width:100%;font-family:ui-monospace,Consolas,monospace"></textarea>
+          <div class="actions"><button id="otCopy" class="primary" type="button" data-i18n="ot_copy"></button><button id="otTxt" type="button" data-i18n="ot_txt"></button><button id="otCsv" type="button" data-i18n="ot_csv"></button><button id="otHtml" type="button" data-i18n="ot_html"></button><button id="otPdf" type="button" data-i18n="ot_pdf"></button><button id="otAgain" type="button" data-i18n="ot_again"></button></div>
+          <b id="otListTitle"></b> <span id="otFilterRow" class="hidden"><label for="otFilter" class="hint" data-i18n="ot_filter"></label> <select id="otFilter"><option value="pend" data-i18n="ot_f_pend"></option><option value="todas" data-i18n="ot_f_all"></option><option value="ok" data-i18n="ot_f_done"></option></select></span> <button id="otAcceptAll" class="small hidden" type="button"></button> <button id="otConfirmRest" class="small hidden" type="button"></button><p id="otListHint" class="hint hidden" data-i18n="ot_list_hint"></p><div id="otList"></div>
+        </div>
+      </div>
+    </div>
+    <div class="actions"><button id="otClose2" type="button" data-i18n="rev_close"></button></div>
+  </div>
+</div>
 <div id="payModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="payTitle" style="z-index:85">
   <div class="modal-card" style="max-width:420px">
     <h2 id="payTitle" data-i18n="pay_title" style="margin:0 0 6px"></h2>
@@ -895,6 +937,7 @@
     <label class="check"><input type="checkbox" data-q="setVibrate"><span>📳 Vibrar</span></label>
     <label class="check"><input type="checkbox" data-q="setHideQty" data-inv="1"><span>✖️ Botões de quantidade (×N)</span></label>
     <button type="button" class="small" id="voceMenuProofs" data-i18n="vm_panel"></button>
+      <button type="button" class="small" id="voceMenuOcr" data-i18n="vm_ocr"></button>
     <button type="button" class="small" id="voceMenuAll">Todas as configurações…</button>
   </div>
 <script src="i18n.js"></script>
@@ -932,6 +975,7 @@
 <script src="js/batch.js"></script>
 <script src="js/pdf.js"></script>
 <script src="js/caixa.js"></script>
+<script src="js/ocrtool.js"></script>
 <script src="js/diag.js"></script>
 <script src="js/main.js"></script>
 </body>

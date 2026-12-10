@@ -1274,6 +1274,96 @@
   }
   /* ---- Onde o leitor viu cada campo: posição na FOTO ORIGINAL (para o destaque vermelho lado a lado) ---- */
   // Caixa [x0,y0,x1,y1] no quadro já endireitado → fração (0..1) da foto original. g = { W, H (foto escalada), nw, nh (quadro endireitado), rad }.
+
+  /* ---------- Leitor OCR: layout por posição + sugestões (listas, tabelas) ---------- */
+  // Reconstrói as linhas pela POSIÇÃO das palavras (n = caixa normalizada 0..1). Detecta colunas de verdade (corredor vazio com ≥2 palavras por linha dos dois lados);
+  // coluna de preços (1 palavra por linha) NÃO conta como coluna: o preço volta para a linha do nome.
+  function ocrLayout(words) {
+    const ws = (words || []).filter(w => w && w.n && w.n.length === 4 && String(w.t || "").trim()).map(w => ({ w, x0: w.n[0], y0: w.n[1], x1: w.n[2], y1: w.n[3], cy: (w.n[1] + w.n[3]) / 2, h: Math.max(0.002, w.n[3] - w.n[1]) }));
+    if (!ws.length) return { text: "", lines: [], order: [], cols: 0 };
+    const hs = ws.map(o => o.h).sort((a, b) => a - b), mh = hs[hs.length >> 1] || 0.01;
+    const rowsOf = list => { const a = list.slice().sort((p, q) => p.cy - q.cy), rows = []; a.forEach(o => { const r = rows[rows.length - 1]; if (r && Math.abs(o.cy - r.cy) <= mh * 0.6) { r.items.push(o); r.cy = (r.cy * (r.items.length - 1) + o.cy) / r.items.length; } else rows.push({ cy: o.cy, items: [o] }); }); rows.forEach(r => r.items.sort((p, q) => p.x0 - q.x0)); return rows; };
+    // corredores: bins de 0,5% da largura com (quase) nenhuma palavra por cima
+    const NB = 200, cov = new Int32Array(NB); ws.forEach(o => { for (let b = Math.max(0, Math.floor(o.x0 * NB)); b <= Math.min(NB - 1, Math.floor(o.x1 * NB)); b++) cov[b]++; });
+    const peak = Math.max(...cov), thr = Math.max(3, Math.round(peak * 0.1)); let first = 0, last = NB - 1; while (first < NB && cov[first] <= thr) first++; while (last > 0 && cov[last] <= thr) last--;
+    const cuts = [], gr = []; if (ws.length >= 40) for (let b = first; b <= last;) { if (cov[b] <= thr) { let e = b; while (e + 1 <= last && cov[e + 1] <= thr) e++; if ((e - b + 1) / NB >= 0.018) { cuts.push((b + e + 1) / 2 / NB); gr.push([b, e + 1]); } b = e + 1; } else b++; }
+    // corredor só vale entre colunas "de verdade" (≥2 palavras com letras por linha); coluna de preços/números não conta e volta para a linha do nome
+    const wordy = r => r.items.filter(o => /\p{L}/u.test(o.w.t) && !/^R\$$/.test(o.w.t.trim())).length, split = (cs) => { const bd = [0, ...cs.map(c => c[0]), 1.0001], out = []; for (let i = 0; i < bd.length - 1; i++) out.push(ws.filter(o => { const cx = (o.x0 + o.x1) / 2; return cx >= bd[i] && cx < bd[i + 1]; })); return out; };
+    for (let i = cuts.length - 1; i >= 0; i--) { const sg = split(cuts.map((c, k) => [c, gr[k]])), rs = rowsOf(sg[i + 1] || []), med = rs.map(wordy).sort((x, y) => x - y)[rs.length >> 1] || 0; if (med < 2) { cuts.splice(i, 1); gr.splice(i, 1); } }
+    // linhas que atravessam um corredor (título, cabeçalho, rodapé) ficam inteiras, em cima ou embaixo das colunas
+    const bridge = o => gr.some(([b, e]) => (Math.min(o.x1 * NB, e) - Math.max(o.x0 * NB, b)) >= (e - b) * 0.4), spanRows = cuts.length ? rowsOf(ws).filter(r => r.items.some(bridge)) : [], spanSet = new Set(); spanRows.forEach(r => r.items.forEach(o => spanSet.add(o)));
+    const body = ws.filter(o => !spanSet.has(o)), bodyTop = body.length ? Math.min(...body.map(o => o.cy)) : 0;
+    let bounds = [0, ...cuts, 1.0001], segs = []; for (let i = 0; i < bounds.length - 1; i++) segs.push(body.filter(o => { const cx = (o.x0 + o.x1) / 2; return cx >= bounds[i] && cx < bounds[i + 1]; }));
+    segs = segs.filter(x => x.length);
+    const lines = [], order = [], addRow = r => { let t = ""; const idx = []; r.items.forEach((o, k) => { if (k) { const gap = o.x0 - r.items[k - 1].x1; t += gap > mh * 3 ? "  " : " "; } t += o.w.t.trim(); idx.push(o.w); order.push(o.w); }); lines.push({ text: t, words: idx }); };
+    spanRows.filter(r => r.cy < bodyTop).forEach(addRow);
+    segs.forEach((seg, si) => { if (si && lines.length) lines.push({ text: "", words: [], blank: true }); rowsOf(seg).forEach(addRow); });
+    const tail = spanRows.filter(r => r.cy >= bodyTop); if (tail.length && lines.length) lines.push({ text: "", words: [], blank: true }); tail.forEach(addRow);
+    return { text: lines.map(l => l.text).join("\n"), lines, order, cols: segs.length };
+  }
+  const OCR_SIZES = new Set([30, 50, 60, 70, 90, 100, 120, 125, 130, 150, 170, 180, 200, 250, 300, 340, 350, 360, 380, 400, 450, 500, 600, 700, 750, 800, 900, 1000, 1500, 2000]);
+  const OCR_CONF = { "6": ["G", "0"], G: ["6", "0"], "0": ["O"], O: ["0"], "5": ["S"], S: ["5"], "1": ["I", "L"], I: ["1"], L: ["1"], "8": ["B"], B: ["8"], Z: ["2"] };
+  const OCR_QTY = /^(\d{1,4}(?:[.,]\d)?)(G|KG|ML|L|UN)$/;
+  function ocrQtyOk(t) { const m = OCR_QTY.exec(t); if (!m) return false; const n = parseFloat(m[1].replace(",", ".")), u = m[2]; return u === "G" || u === "ML" ? n >= 10 && n <= 2000 : u === "KG" ? n >= 0.1 && n <= 100 : u === "L" ? n >= 0.1 && n <= 300 : n >= 1 && n <= 99; }
+  // Sugere a quantidade provável de um token duvidoso: troca até 2 caracteres parecidos (6↔G, 0↔O…) ou apaga 1 sobrando (1K6G → 1KG)
+  function ocrQtySuggest(tok) {
+    const T = String(tok || "").toUpperCase().replace(/[^A-Z0-9.,]/g, ""); if (T.length < 3 || T.length > 8 || !/\d/.test(T) && !/^[GOILSBZ]UN$/.test(T)) return null;
+    const mT = OCR_QTY.exec(T), uncommon = !!mT && ocrQtyOk(T) && (mT[2] === "G" || mT[2] === "ML") && !OCR_SIZES.has(parseFloat(mT[1])); const digitsOnly = /^\d+$/.test(T); if (ocrQtyOk(T) && !uncommon) return null;   // válido mas tamanho incomum (406ML): só sugere se uma troca der um tamanho comum
+    const found = new Map(); // variante → custo
+    const walk = (i, cur, cost) => { if (cost > 2) return; if (i === T.length) { if (cost && ocrQtyOk(cur)) found.set(cur, Math.min(found.get(cur) ?? 9, cost)); return; } walk(i + 1, cur + T[i], cost); (OCR_CONF[T[i]] || []).forEach(c => walk(i + 1, cur + c, cost + 1)); };
+    walk(0, "", 0); for (let i = 0; i < T.length; i++) { const v = T.slice(0, i) + T.slice(i + 1); if (ocrQtyOk(v)) found.set(v, Math.min(found.get(v) ?? 9, 1)); }
+    if (uncommon || digitsOnly) for (const v of [...found.keys()]) { const m = OCR_QTY.exec(v); if (!(OCR_SIZES.has(parseFloat(m[1])) && found.get(v) === 1 && v.length === T.length)) found.delete(v); }
+    if (!found.size) return null;
+    const score = v => { const m = OCR_QTY.exec(v), n = parseFloat(m[1].replace(",", ".")), common = (m[2] === "G" || m[2] === "ML") ? OCR_SIZES.has(n) : true; return found.get(v) * 10 - (common ? 5 : 0) + (v.length === T.length ? 0 : 1); };
+    const best = [...found.keys()].sort((a, b) => score(a) - score(b) || a.length - b.length)[0], sec = [...found.keys()].filter(v => v !== best).sort((a, b) => score(a) - score(b))[0];
+    // sem tamanho comum e com rival do mesmo custo → melhor não sugerir
+    if (sec && score(sec) === score(best) && !(OCR_SIZES.has(parseFloat(OCR_QTY.exec(best)[1])))) return null;
+    return best;
+  }
+  const ocrEd = (a, b) => { if (a === b) return 0; if (!a.length || !b.length) return Math.max(a.length, b.length); let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; };
+  // Para cada palavra (na ordem do texto) diz se vale conferir e o que sugerir: regras (quantidade, número de item em sequência, número com letra),
+  // correções já confirmadas pela pessoa (learn.fixes) e vocabulário aprendido (learn.vocab). Confiança baixa só conta abaixo de 50.
+  function ocrSuspects(layout, learn) {
+    const lines = (layout && layout.lines) || [], out = new Map(), fixes = (learn && learn.fixes) || {}, vocab = (learn && learn.vocab) || {};
+    const put = (w, sug, why) => { if (!out.has(w)) out.set(w, { suggest: sug || "", why }); };
+    const clean = t => String(t).replace(/^[^\p{L}\p{N}$]+|[^\p{L}\p{N}%]+$/gu, "");
+    // 1) lista numerada: 1ª palavra de cada linha em sequência 1,2,3…
+    const lead = []; lines.forEach((l, i) => { const w = l.words && l.words[0]; if (w && /^[0-9OolISBZ]{1,4}$/.test(String(w.t).trim()) && /\d/.test(String(w.t))) lead.push({ i, w, t: String(w.t).trim() }); });
+    const numeric = lead.filter(x => /^\d+$/.test(x.t)).length;
+    if (lead.length >= 8 && numeric >= lead.length * 0.6) {
+      let exp = null, width = 2;
+      lead.forEach(x => {
+        const norm = x.t.replace(/[Oo]/g, "0").replace(/[lI]/g, "1").replace(/S/g, "5").replace(/B/g, "8").replace(/Z/g, "2"), val = parseInt(norm, 10);
+        if (exp === null) { if (val === 1) { exp = 2; width = x.t.length; } return; }
+        const want = String(exp).padStart(Math.max(width, String(exp).length), "0");
+        if (x.t === want) { exp++; width = Math.max(width, x.t.length); return; }
+        if (/^\d+$/.test(x.t) && val > exp && val <= exp + 3 && x.t.length === String(val).padStart(width, "0").length) { exp = val + 1; return; }   // item removido da lista: ressincroniza
+        put(x.w, want, "seq"); exp++;
+      });
+    }
+    // 2) demais regras, palavra a palavra
+    lines.forEach(l => {
+      const priced = /R\$|\d+[.,]\d{2}\b/.test(l.text), alpha = (l.text.match(/\p{L}{3,}/gu) || []).length;
+      (l.words || []).forEach((w, k) => {
+        if (out.has(w)) return; const raw = String(w.t).trim(), t = clean(raw); if (!t) return;
+        if (fixes[raw] && fixes[raw].final && fixes[raw].final !== raw) { put(w, fixes[raw].final, "learned"); return; }
+        const mp = /^R\$(\d)\1(,\d{2})$/.exec(raw); if (mp) { put(w, "R$" + mp[1] + mp[2], "price"); return; }   // R$55,50 / R$66,20: o «R$» colado soltou um dígito repetido
+        if (/^\d{4}$/.test(t) && priced && alpha >= 1 && k > 0) { const q4 = ocrQtySuggest(t); if (q4) { put(w, q4, "qty"); return; } }   // 5006 numa linha de produto com preço = 500G
+        if (/^R?\$?\d+(?:[.,]\d+)*$/.test(raw) || /^\d{1,2}[/:.]\d{1,2}([/:.]\d{2,4})?$/.test(raw)) return;      // números e datas limpos: ok
+        let q = null;
+        if (/^[GOILSBZ]UN$/i.test(t) || (/\d/.test(t) && /[A-Za-z]/.test(t)) ) q = ocrQtySuggest(t);
+        if (q) { put(w, q, "qty"); return; }
+        // número com letra parecida no meio (7O → 70, 2O,00 → 20,00)
+        if (/^R?\$?[\dOolISBZ]*\d[\dOolISBZ]*(?:[.,][\dOolISBZ]+)?$/.test(raw) && /[OolISBZ]/.test(raw)) { const f = raw.replace(/[Oo]/g, "0").replace(/[lI]/g, "1").replace(/S/g, "5").replace(/B/g, "8").replace(/Z/g, "2"); if (f !== raw) { put(w, f, "digit"); return; } }
+        // vocabulário aprendido: palavra de baixa certeza que parece (1–2 letras de diferença) com uma já confirmada
+        const key = t.toLowerCase();
+        if (/^\p{L}{4,}$/u.test(t) && !(vocab[key] > 0) && (w.c == null || w.c < 85)) { let best = null, bd = 9; for (const v in vocab) { if (Math.abs(v.length - key.length) > 2) continue; const d = ocrEd(key, v); if (d < bd && d <= (key.length >= 8 ? 2 : 1)) { bd = d; best = v; } } if (best) { const hit = /^[A-ZÀ-Ý]+$/.test(t) ? best.toUpperCase() : /^[A-ZÀ-Ý]/.test(t) ? best[0].toUpperCase() + best.slice(1) : best; put(w, hit, "vocab"); return; } }
+        if (w.c != null && w.c < 50 && !(vocab[key] > 0) && !/^R\$$/.test(raw) && !ocrQtyOk(t.toUpperCase()) && !/^[\d.,:/-]+$/.test(raw)) put(w, "", "low");
+      });
+    });
+    return out;
+  }
+
   function ocrUnrotate(b, g) {
     if (!g || !g.W || !g.H) return null;
     const rad = g.rad || 0, cs = Math.cos(-rad), sn = Math.sin(-rad), xs = [], ys = [];
@@ -2270,7 +2360,7 @@
     INV_CAP, INV_KINDS, invKey, splitDelimited, parseExpected, inventoryReport, inventoryLookup, inventoryCsv,
     BATCH_CAP, batchKey, newBatch, batchAdd, batchRows, batchSummary, isProduct, isPay, csvSafe, toCsv, batchToCsv,
     SHORTENERS, BRANDS, brandCheck, analyzeUrl, assess, BANK_SITES, barcodeToLinha, parseWifi, parseVcard, gtinCheck, gtinKind,
-    salesList, salesDash, saleStatus, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, parsePageRange, ocrCharVote, payPaid, payRest, payAdd, PAY_METHODS, maskDateTime, e2eBank, ISPB, ocrUnrotate, moneyFromRead, timeFromRead, parseBrDateTime, ocrLocate, proofsToCsv, proofsToHtml, proofRows, sniffKind, docType, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
+    salesList, salesDash, saleStatus, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, parsePageRange, ocrCharVote, payPaid, payRest, payAdd, PAY_METHODS, maskDateTime, e2eBank, ISPB, ocrUnrotate, ocrLayout, ocrSuspects, ocrQtySuggest, moneyFromRead, timeFromRead, parseBrDateTime, ocrLocate, proofsToCsv, proofsToHtml, proofRows, sniffKind, docType, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
     ymKey, SOBRESCREVE, recKey, conflitoTexto, conflitoPartes, achaFornecedor, fzNorm, PLANO_GRUPOS, PLANO_PADRAO, dreGerencial, dreRalo, curvaABC, planoSugere, planoLista, planoGrupoDe, nfeParcelas, nfceChave, nfceTexto, nfceMatchProdutos, imgQualidade, IMGQ, contasAlertas, contasAlertaTexto, recurringState, cleanRecurring, cleanVoce, stmtNumber, stmtDate, parseStatement, matchStatement, matchContas, maskCpfDisplay, sha256Hex, sha256Bytes, auditAppend, auditVerify, auditHead, e2eInfo, parseReceipt, matchReceipt, normTxt, ocrFixNumbers, ocrFindE2E, ocrVoteE2E, ocrExtract, ocrMerge, ocrPayeeCheck, ocrTextDate, ocrIntAmount, parseMachineReport, STORE_METHODS, cleanStore, storeBalances, storeStockIn, storeCount, storeSell, storeVoid, storeSummary, storeApply, adminOverview, adminStores, reconcileBySector, suggestTermMap, gtinValid, privacyKinds, LOOKUP_HOSTS, lookupQuery, lookupUrl, lookupParse, safeLink, FLOW_ACTIONS, cleanFlows, storeSummaryText, storeReportSpec, fuzzyFind, storeLow, storeCartDesc, reconcileTotals, e2eKey, periodRange, closingSummary, chargesToCsv, fillTemplate, guideDirection, guideBox, guideHint, guideLevel, makeFallback,
     userSlug, nfeCheck, nfeMatch, nfePrice, nfeUnitCost, nfeApply, nfeFmtChave, nfeTitle, nfeGtin,
     BANKS, mod11Boleto, mod10, linhaToBarcode, dueDate, nfeValid, parseBoleto, classify

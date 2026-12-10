@@ -2,10 +2,10 @@
  * - Páginas e scripts próprios: rede primeiro (atualizações chegam sem limpar cache), cache como reserva offline.
  * - Bibliotecas (pasta vendor/) e ícones: cache primeiro.
  */
-const CACHE = "leitor-qr-peppe-v6-79-0";
+const CACHE = "leitor-qr-peppe-v6-82-3";
 const FILES = [
   "./", "./index.html", "./style.css", "./core.js", "./report.js", "./i18n.js",
-  "./js/guard.js", "./js/awake.js", "./js/base.js", "./js/result.js", "./js/camera.js", "./js/library.js", "./js/generate.js", "./js/preview.js", "./js/pix.js", "./js/clients.js", "./js/demo.js", "./js/recurring.js", "./js/voce.js", "./js/vendas.js", "./js/loja.js", "./js/sync.js", "./js/dialog.js", "./js/admin.js", "./js/flor.js", "./js/cerebro-flor.js", "./js/cerebro.js", "./js/conversa-motor.js", "./js/conversa.js", "./js/contas-motor.js", "./js/contas.js", "./js/dre.js", "./js/selftest.js", "./js/pc.js", "./js/nfe.js", "./js/ocr.js", "./js/proof.js", "./js/audit.js", "./js/statement.js", "./js/cloud.js", "./js/settings.js", "./js/batch.js", "./js/pdf.js", "./js/caixa.js", "./js/diag.js", "./js/main.js",
+  "./js/guard.js", "./js/awake.js", "./js/base.js", "./js/result.js", "./js/camera.js", "./js/library.js", "./js/generate.js", "./js/preview.js", "./js/pix.js", "./js/clients.js", "./js/demo.js", "./js/recurring.js", "./js/voce.js", "./js/vendas.js", "./js/loja.js", "./js/sync.js", "./js/dialog.js", "./js/admin.js", "./js/flor.js", "./js/cerebro-flor.js", "./js/cerebro.js", "./js/conversa-motor.js", "./js/conversa.js", "./js/contas-motor.js", "./js/contas.js", "./js/dre.js", "./js/selftest.js", "./js/pc.js", "./js/nfe.js", "./js/ocr.js", "./js/proof.js", "./js/audit.js", "./js/statement.js", "./js/cloud.js", "./js/settings.js", "./js/batch.js", "./js/pdf.js", "./js/caixa.js", "./js/ocrtool.js", "./js/diag.js", "./js/main.js",
   "./manifest.webmanifest", "./icon.svg",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-512.png", "./icons/apple-touch-icon.png"
 ];

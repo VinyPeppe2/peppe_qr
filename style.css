@@ -597,3 +597,21 @@ svg.sv{width:100%;height:auto;color:inherit;display:block}
 .pr-ck-head{display:flex;justify-content:space-between;gap:8px;align-items:center;font-weight:700}
 .pr-ck-read b{color:#d92d20}.pr-ck-row:not(.doubt) .pr-ck-read b{color:inherit}
 .pr-ck-act{display:flex;gap:6px;margin-top:6px}.pr-ck-act input{flex:1;min-width:0;font-size:1.05em}
+
+/* Leitor OCR: área de soltar arquivo */
+.ot-drop{border:2px dashed var(--line,#9aa7bd);border-radius:14px;padding:26px 14px;text-align:center;display:grid;gap:10px;background:var(--card,#fff)}
+.ot-drop.over,.ot-drop:focus-visible{border-color:#1b4fd1;background:rgba(27,79,209,.07);outline:none}
+.ot-cfg{position:absolute;right:0;top:100%;z-index:3;background:var(--card,#fff);border:1px solid var(--line,#cfd6e3);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:12px;display:grid;gap:8px;min-width:min(320px,92vw)}
+.ot-cfg.hidden{display:none}.ot-opt{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#otBoxes .pr-ck-box{pointer-events:auto;cursor:pointer}.pr-ck-row.flash{outline:3px solid #ffb703;outline-offset:2px}
+/* Leitor OCR: dúvida ativa em destaque (cor própria + mão) e, no modo foco, o resto da foto escurece */
+#otPhoto{position:sticky;top:0;align-self:start;max-height:92vh;overflow:auto}
+#otBoxes .pr-ck-box.hov{border-width:4px}
+#otBoxes .pr-ck-box.on{border:4px solid #ff9f1c;background:rgba(255,159,28,.22);outline:none;z-index:3;animation:otPulse 1.1s ease-in-out 3}
+#otBoxes.focus .pr-ck-box:not(.on){opacity:.12}
+#otBoxes .pr-ck-box.on{box-shadow:0 0 0 3px #fff,0 0 0 6px #ff9f1c}
+#otBoxes.focus .pr-ck-box.on{box-shadow:0 0 0 3px #fff,0 0 0 6px #ff9f1c,0 0 0 9999px rgba(0,0,0,.55)}
+#otBoxes .pr-ck-box.on::before{content:"👉";position:absolute;right:100%;top:50%;transform:translateY(-50%);font-size:30px;line-height:1;margin-right:10px;filter:drop-shadow(0 0 3px #fff)}
+#otBoxes .pr-ck-box.on.edge::before{content:"👇";right:auto;left:50%;top:auto;bottom:100%;transform:translateX(-50%);margin:0 0 2px}
+@keyframes otPulse{50%{background:rgba(255,159,28,.5)}}
+@media (prefers-reduced-motion:reduce){#otBoxes .pr-ck-box.on{animation:none}}

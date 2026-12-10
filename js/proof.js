@@ -100,7 +100,7 @@ async function proofStart(file) {
   }
   const pdfPages = isPdf ? (readPdfText.pages || 1) : 0;
   if (rec && !rec.amount && !rec.e2e) rec = null;            // PDF sem texto aproveitável: fica como evidência
-  ps = { file, hash, rec, isPdf, pre: proofPre, ocrTexts: [], ocrUsed: false, edited: false, ocrFile, docType: pdfText ? C.docType(pdfText).type : "", pdfPages };
+  ps = { file, hash, rec, isPdf, pre: proofPre, ocrTexts: [], ocrUsed: false, edited: false, ocrFile, docType: pdfText ? C.docType(pdfText).type : "", pdfPages, pdfChars: pdfText.replace(/\s/g, "").length };
   proofPre = "";
   openProofModal();
   $("prPagesRow").classList.toggle("hidden", !(pdfPages > 1)); if (pdfPages > 1) { $("prPages").value = "1-" + Math.min(3, pdfPages); $("prPages").title = t("pr_pages_of", { n: pdfPages }); }
@@ -112,6 +112,8 @@ function proofExpect() {
   const k = typeof pixProfile !== "undefined" && pixProfile ? pixProfile.key : "", kind = k ? C.pixKeyKind(k) : "";
   return { name: typeof pixProfile !== "undefined" && pixProfile ? pixProfile.name : "", doc: kind === "cnpj" || kind === "cpf" ? k : "" };
 }
+// PDF com texto de verdade, mas que não é comprovante de Pix (sem valor nem ID): não dá baixa com ele. Se a pessoa digitar o valor, segue como qualquer outro (por conta dela).
+const proofNotPix = sess => !!(sess && sess.isPdf && (sess.pdfChars || 0) >= 40 && !sess.rec && !sess.ocrUsed && sess.docType !== "comprovante");
 function proofDocNote(sess) { const k = sess.docType; if (k && k !== "comprovante") { const el0 = $("prOcrMsg"); $("prOcr").classList.remove("hidden"); el0.textContent = (el0.textContent ? el0.textContent + " " : "") + t("pr_doc_" + k); } }
 function proofApplyOcr(sess, m) {
   if (ps !== sess) return;
@@ -204,7 +206,7 @@ function openProofModal() {
   if (r) {
     rows.push([t("pr_amount"), r.amount ? fmtMoney(r.amount) : "—"], [t("pr_when"), r.at ? fmtDateTime(r.at) : "—"], [t("pr_to"), r.payee || "—"], [t("pr_from"), r.payer || "—"], [t("pr_e2e"), r.e2e || "—"]);
   }
-  $("prRead").replaceChildren(...(r ? rows.map(([k, v]) => el("div", { class: "pr-row" }, el("span", { class: "hint", text: k }), el("b", { text: v }))) : [el("p", { class: "hint", text: ps.isPdf ? t("pr_pdf_unread") : t("pr_photo_hint") })]));
+  $("prRead").replaceChildren(...(r ? rows.map(([k, v]) => el("div", { class: "pr-row" }, el("span", { class: "hint", text: k }), el("b", { text: v }))) : [el("p", { class: "hint", text: ps.isPdf ? t(proofNotPix(ps) ? "pr_pdf_nopix" : "pr_pdf_unread") : t("pr_photo_hint") })]));
   { const oq = $("prQual"); if (oq) oq.remove(); }
   const img = $("prImg"); if (ps.imgUrl) URL.revokeObjectURL(ps.imgUrl);
   if (!ps.isPdf) { ps.imgUrl = URL.createObjectURL(ps.file); img.src = ps.imgUrl; img.classList.remove("hidden", "zoom"); const tk = ps; (settings.photoCoach === false ? Promise.resolve(null) : fotoQualidade(ps.file)).then(q => { if (ps !== tk) return; const old = $("prQual"); if (old) old.remove(); if (q && q.nivel === "atencao") say(t("q_" + q.avisos[0]), { queue: true }); const chip = fotoQualidadeChip(q, () => { closeProofModal(); const c = $("proofCam"); if (c) c.click(); }); if (chip) { chip.id = "prQual"; img.after(chip); } }); } else { img.classList.add("hidden"); img.removeAttribute("src"); }
@@ -251,8 +253,9 @@ function proofDivergeAlert(m, dv) {
 }
 function renderProofResult() {
   const m = currentMatch(), box = $("prResult"); box.replaceChildren();
-  $("prConfirm").disabled = !m; $("prAttach").disabled = !m;
+  $("prConfirm").disabled = !m || proofNotPix(ps); $("prAttach").disabled = !m;
   if (!m) { box.append(el("p", { class: "hint", text: t("pr_choose") })); return; }
+  if (proofNotPix(ps)) box.append(el("p", { class: "pill bad", style: "display:block;white-space:normal;border-radius:12px;padding:8px 10px;font-weight:700", role: "alert", text: "⛔ " + t("pr_nopix_block") }));
   box.append(el("p", null, pill(lvKind(m.level), lvText(m.level))));
   const dv = proofDiverge(m); if (dv) proofDivergeAlert(m, dv);
   if (dv) box.append(el("p", { class: "pill bad", style: "display:block;white-space:normal;border-radius:12px;padding:8px 10px;font-weight:700", role: "alert", text: dv }));
@@ -263,7 +266,7 @@ function renderProofResult() {
   const other = settings.payeeStrict === true && ps && ps.payee && ps.payee.identity === "outro";
   if (ps && ps.payee && ps.payee.identity === "outro") box.append(el("p", { class: "hint", text: "• " + t("pr_w_payee_other") }));
   const blocked = other || m.warns.includes("dup_e2e") || m.warns.includes("dup_photo") || m.warns.includes("failed") || m.warns.includes("refund") || m.warns.includes("scheduled");
-  $("prConfirm").disabled = blocked || !!(ps && ps.busy);
+  $("prConfirm").disabled = blocked || !!(ps && ps.busy) || proofNotPix(ps);
 }
 /* ---- Conferência lado a lado: foto com o trecho marcado + o que o app leu; a pessoa confirma ou digita, e isso fica registrado (data, hora, o que o app leu, o que a pessoa fez) ---- */
 const CK_REQ = ["amount", "at"];   // sem conferir valor e data/hora em dúvida, o app pergunta antes de dar baixa
@@ -332,6 +335,7 @@ function proofCheckAudit(c, sess, skipped) {
 }
 async function proofSave(markPaid) {
   if (markPaid && ps && ps.busy) { toast(t("pr_wait")); return; }
+  if (markPaid && proofNotPix(ps)) { toast(t("pr_nopix_block"), 6000); return; }
   const m = currentMatch(), c = m && charges.find(x => x.id === m.chargeId); if (!c || !ps) return;
   let skipped = [];
   if (markPaid) { const pend = proofCheckPending(); if (pend.length) { if (await uiConfirm(t("pr_ck_pend", { f: pend.map(f => ckName(f.key)).join(", ") }), { ok: t("pr_ck_do"), cancel: t("pr_ck_skip") })) { const w = $("prCheck"); if (w && w.scrollIntoView) w.scrollIntoView({ block: "center", behavior: "smooth" }); return; } skipped = pend; } }
