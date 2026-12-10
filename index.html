@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-RCfbuXHn9JxdsiLjdTlvCTU3PWVKj3zeb9p91cS0xzE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="theme-color" content="#f1f5fb">
+<script src="js/boot.js"></script>
 <div id="otModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="otTitle" style="z-index:84">
   <div class="modal-card" style="max-width:1100px;width:98vw;max-height:96vh;overflow:auto">
     <div class="history-head" style="position:relative"><h2 id="otTitle" style="margin:0" data-i18n="ot_title"></h2>
@@ -669,6 +670,8 @@
       <label class="check"><input type="checkbox" id="setProofQuick"><span data-i18n="set_proofquick"></span></label>
       <p class="hint" data-i18n="set_proofquick_desc"></p>
       <label class="check"><input type="checkbox" id="setWaItems"><span data-i18n="set_waitems"></span></label>
+      <div class="field"><label for="setWaMode" data-i18n="set_wamode"></label><select id="setWaMode"><option value="" data-i18n="set_wamode_auto"></option><option value="link" data-i18n="set_wamode_link"></option><option value="split" data-i18n="set_wamode_split"></option><option value="one" data-i18n="set_wamode_one"></option></select></div>
+      <div class="field"><label for="setPublicUrl" data-i18n="set_publicurl"></label><input id="setPublicUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://seu-usuario.github.io/leitor-qr-peppe/"><p id="setPublicUrlHint" class="hint" data-i18n="set_publicurl_desc"></p></div>
       <p class="hint" data-i18n="set_waitems_desc"></p>
       <div class="field"><label for="setAdjPresets">Atalhos de desconto/acréscimo</label><input id="setAdjPresets" type="text" autocomplete="off" placeholder="À vista -5; Cliente fiel -10; Taxa +3"></div>
       <p class="hint">Separe por ponto e vírgula. Nome (opcional) + percentual com sinal. Vazio = −5%, −10% e +10%.</p>
@@ -685,6 +688,9 @@
       <p class="hint" data-i18n="set_cartfocus_desc"></p>
     </div>
     <div class="set-item">
+      <label class="check"><input type="checkbox" id="setProofExpert"><span data-i18n="set_proofexpert"></span></label>
+      <p class="hint" data-i18n="set_proofexpert_desc"></p>
+      <div class="field"><label for="setPayeeAliases" data-i18n="set_payeealiases"></label><textarea id="setPayeeAliases" rows="3" spellcheck="false" placeholder="Paróquia Santa Isabel da Hungria&#10;Diocese de Lins"></textarea><p class="hint" data-i18n="set_payeealiases_desc"></p></div>
       <label class="check"><input type="checkbox" id="setPayeeStrict"><span data-i18n="set_payeestrict"></span></label>
       <p class="hint" data-i18n="set_payeestrict_desc"></p>
     </div>
@@ -838,6 +844,12 @@
     <p id="pvTo" class="hint"></p>
     <textarea id="pvText" class="rv-note" rows="10" spellcheck="true" aria-label="Mensagem"></textarea>
     <p class="hint" data-i18n="pv_hint"></p>
+    <div id="pvCodeBox" class="hidden">
+      <p class="hint" style="margin-bottom:4px"><b id="pvCodeTitle"></b></p>
+      <textarea id="pvCode" class="rv-note" rows="3" readonly spellcheck="false" aria-label="Código Pix"></textarea>
+      <p id="pvStep" class="hint" role="status" style="font-weight:700"></p>
+      <div class="actions"><button id="pvCodeCopy" type="button" data-i18n="pv_code_copy"></button><button id="pvCodeSend" type="button" data-i18n="pv_code_send"></button></div>
+    </div>
     <div class="actions"><button id="pvShare" type="button" class="hidden" data-i18n="pv_share"></button><button id="pvCopy" type="button" data-i18n="copy"></button><button id="pvSend" class="primary" type="button" data-i18n="pv_send"></button></div>
   </div>
 </div>
@@ -869,6 +881,7 @@
       <div id="prCheck" class="pr-ck-wrap hidden">
         <h3 data-i18n="pr_ck_title" style="margin:8px 0 2px"></h3>
         <p class="hint" data-i18n="pr_ck_hint"></p>
+        <div id="prCkSum" class="pr-ck-sum" role="status" aria-live="polite"></div>
         <div class="pr-ck">
           <div class="pr-ck-photo"><div id="prCkWrap" class="pr-ck-img"><img id="prCkImg" alt=""><div id="prCkBoxes"></div></div></div>
           <div id="prCkList" class="pr-ck-list"></div>

@@ -99,16 +99,16 @@ function nextRef() {
 }
 function waGreet(now) { const h = (now instanceof Date ? now : new Date()).getHours(); return t(h < 12 ? "wa_g_m" : h < 18 ? "wa_g_t" : "wa_g_n"); }
 function waItemsOn(c) { return settings.waItems !== false && Array.isArray(c.rodada) && c.rodada.length > 0; }
-function waText(c) {
+function waText(c, o) {
   const first = (c.client || "").trim().split(/\s+/)[0], hello = t("wa_hello", { g: waGreet(), n: first ? ", " + first : "" });
   const lines = waItemsOn(c) ? c.rodada.map(i => "• " + i.qty + "× " + i.label + (c.rodada.length > 1 || i.qty > 1 ? " — " + fmtMoney(i.price * i.qty) : "")).join("\n") : "";
   const lead = waItemsOn(c) ? t("wa_lead_items", { items: lines, amount: fmtMoney(c.amount) }) : t("wa_lead", { amount: fmtMoney(c.amount), desc: c.desc ? t("wa_desc", { x: c.desc }) : "" });
   const obsTxt = c.obsWa && c.obs ? "\n\n*Cálculo:*\n" + c.obs : "";
-  return t("wa_msg", {
+  return t(o && o.split ? "wa_msg_split" : "wa_msg", {
     hello, lead: lead + obsTxt, amount: fmtMoney(c.amount), desc: "", code: c.payload, name: c.name || "", key: c.key || "",
     ref: c.ref ? t("wa_ref", { r: c.ref }) : "", due: c.due ? t("wa_due", { d: fmtDate(c.due, true) }) : "",
     valid: c.expiresAt ? t("wa_valid", { d: fmtDateTime(c.expiresAt) }) : "",
-    link: c.link ? t("wa_link", { l: c.link }) : ""
+    link: (c.link || (o && o.payLink)) ? t("wa_link", { l: c.link || o.payLink }) : ""
   });
 }
 /* ---- Modelos de mensagem (cobrança leve) ---- */
@@ -131,13 +131,37 @@ function tplVars(c) {
   };
 }
 const tplText = (c, id) => C.fillTemplate(tplBody(id), tplVars(c));
+/* Endereço público do app (https), para o link «Pagar com Pix»: o digitado em Ajustes, senão o da própria página quando ela está publicada (GitHub Pages). */
+function publicBase() {
+  const typed = C.payBase(settings.publicUrl || ""); if (typed) return typed;
+  return location.protocol === "https:" ? C.payBase(location.href) : "";
+}
+/* Como a cobrança vai no WhatsApp: «link» = mensagem completa + link de um toque; «split» = conta numa mensagem e o código sozinho em outra; «one» = tudo numa mensagem só (antigo). */
+function waModeOf() {
+  const m = settings.waMode;
+  if (m === "one" || m === "split") return m;
+  return publicBase() ? "link" : "split";
+}
+/* Opções da prévia do WhatsApp: além da mensagem, o código Pix sozinho fica à mão para um 2º envio (obrigatório no modo «split», opcional nos outros). */
+function waPreviewOpts(c, tpl) {
+  const mode = tpl ? "one" : waModeOf(), has = !!c.payload;
+  const payLink = mode === "link" && has && !c.link ? C.payLink(publicBase(), c.payload) : "";
+  const split = mode === "split" && has;
+  return { phone: c.phone || "", text: tpl ? tplText(c, tpl) : waText(c, { split, payLink }), who: c.client || "", code: has && mode !== "one" ? c.payload : "", split };
+}
+/* Aviso gentil antes de cobrar de novo uma cobrança já marcada como recebida (pode ter pago duas vezes). Devolve true para seguir. */
+async function recvGuard(c) {
+  if (!c || !c.received) return true;
+  return uiConfirm(t("dup_ask", { a: fmtMoney(c.amount), d: c.receivedAt ? " " + t("dup_at", { d: fmtDateTime(c.receivedAt) }) : "" }), { ok: t("dup_ok"), cancel: t("dup_cancel") });
+}
 async function sendWa(c, tpl) {
+  if ((!tpl || tpl === "remind") && !(await recvGuard(c))) return;
   // Com conta na nuvem, o link rastreado entra na mensagem (se a API falhar, segue sem ele)
   if (typeof cloudEnsureLink === "function") { try { await cloudEnsureLink(c); } catch { /* segue sem link */ } }
-  const text = tpl ? tplText(c, tpl) : waText(c);
+  const po = waPreviewOpts(c, tpl), text = po.text;
   if (typeof auditLog === "function") auditLog("msg", c, tpl || "cobranca");
   // Prévia editável antes de abrir o WhatsApp (se o módulo faltar, abre direto)
-  if (typeof showWaPreview === "function") showWaPreview({ phone: c.phone, text, who: c.client || "" });
+  if (typeof showWaPreview === "function") showWaPreview(po);
   else openUrl(C.waLink(c.phone, text), "peppe_wa");
 }
 function renderTplEditor() {
@@ -245,8 +269,8 @@ function renderCharges() {
         typeof proofPick === "function" ? act(t("pr_btn_short"), () => proofPick(c, false)) : null,
         c.payload ? act(t("ch_wa"), () => sendWa(c)) : null,
         tplPicker(c),
-        c.link ? act(t("ch_link_copy"), () => copyText(c.link, t("copied"))) : null,
-        c.payload ? act(t("ch_copy"), () => copyText(c.payload, t("pix_copied"))) : null,
+        c.link ? act(t("ch_link_copy"), async () => { if (await recvGuard(c)) copyText(c.link, t("copied")); }) : null,
+        c.payload ? act(t("ch_copy"), async () => { if (await recvGuard(c)) copyText(c.payload, t("pix_copied")); }) : null,
         act(t("ch_del"), async () => { if (!(await uiConfirm(t("ch_del_confirm"), { danger: true }))) return; if (typeof auditLog === "function") auditLog("deleted", c, fmtMoney(c.amount)); charges = charges.filter(x => x !== c); saveCharges(); if (typeof cloudDelete === "function") cloudDelete(c); renderCharges(); if (typeof renderClosing === "function") renderClosing(); }))));
   });
 }

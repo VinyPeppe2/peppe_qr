@@ -177,7 +177,7 @@ function voceCharge(b, amount) {
   openVoceQr(made);
   if (voceWaDigits && C.waPhone(voceWaDigits)) {   // «＋ Opções»: o cliente não está nos contatos → abre a mensagem já para o número digitado
     const num = voceWaDigits; voceWaRemember(num); voceWaDigits = ""; $("voceWaNum").value = ""; voceWaRecentRender();
-    try { showWaPreview({ phone: num, text: waText(made) }); } catch (e) { PeppeGuard.log("voce:wa", e); }
+    try { showWaPreview(Object.assign(waPreviewOpts(made), { phone: num })); } catch (e) { PeppeGuard.log("voce:wa", e); }
   }
   return true;
 }

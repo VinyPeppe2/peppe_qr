@@ -68,7 +68,7 @@ function salesCardEl(r, kind) {
   const btn = (txt, fn, primary) => el("button", { type: "button", class: "small" + (primary ? " primary" : ""), text: txt, onclick: fn });
   if (c) {
     if (r.status === "pendente" || r.status === "foto") acts.push(btn("Reabrir QR", () => { salesClose(); voceCur = c; openVoceQr(c); }));
-    if (r.status !== "cancelada") acts.push(btn("WhatsApp", () => { try { showWaPreview({ phone: c.phone || "", text: waText(c) }); } catch (e) { PeppeGuard.log("vendas:wa", e); toast("Não consegui abrir a mensagem."); } }));
+    if (r.status !== "cancelada") acts.push(btn("WhatsApp", async () => { try { if (!(await recvGuard(c))) return; showWaPreview(waPreviewOpts(c)); } catch (e) { PeppeGuard.log("vendas:wa", e); toast("Não consegui abrir a mensagem."); } }));
     if (r.editable) acts.push(btn("Editar", () => salesEdit(c)), btn("Cancelar", () => salesCancel(c)));
     if (c.received && !c.cancelled && r.status !== "devolvida") acts.push(btn("Devolução", () => salesRefundOpen(c)));
   }

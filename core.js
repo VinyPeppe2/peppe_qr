@@ -759,6 +759,15 @@
     return out.slice(0, 6);
   }
   const adjPresetsText = list => (list || []).map(x => (x.l ? x.l + " " : "") + (x.p > 0 ? "+" : "-") + String(Math.abs(x.p)).replace(".", ",")).join("; ");
+  /* Apelidos do recebedor (Ajustes): um por linha ou separados por «;». Até 8, 3–60 letras/números. */
+  function parseAliases(str) {
+    const seen = new Set(), out = [];
+    String(str == null ? "" : str).split(/[\n;]+/).forEach(p => {
+      const a = p.replace(/[^\p{L}\p{N} .,&'\-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 60), k = a.toLowerCase();
+      if (a.length >= 3 && !seen.has(k)) { seen.add(k); out.push(a); }
+    });
+    return out.slice(0, 8);
+  }
   function waPhone(raw) {
     let d = String(raw || "").replace(/\D/g, "");
     if (d.length === 10 || d.length === 11) d = "55" + d;
@@ -772,6 +781,21 @@
   }
 
 
+  /* Link de pagamento de um toque: <endereço do app>/pagar.html#p=<código Pix>. O código vai depois do «#», que o navegador não envia a servidor nenhum. Só https (ou localhost para testes). */
+  function payBase(raw) {
+    let u; try { u = new URL(String(raw || "").trim()); } catch { return ""; }
+    if (!(u.protocol === "https:" || (u.protocol === "http:" && /^(localhost|127\.0\.0\.1)$/.test(u.hostname)))) return "";
+    return u.origin + u.pathname.replace(/[^/]*$/, "");
+  }
+  function payLink(base, payload) {
+    const b = payBase(base), p = String(payload || "").trim();
+    return b && /^000201/.test(p) && p.length <= 600 ? b + "pagar.html#p=" + encodeURIComponent(p) : "";
+  }
+  function payLinkParse(hash) {
+    const m = /[#&]p=([^&]+)/.exec(String(hash || "")); if (!m) return "";
+    let p = ""; try { p = decodeURIComponent(m[1]); } catch { return ""; }
+    return /^000201/.test(p) && p.length <= 600 ? p : "";
+  }
   // Endereço "intent:" do Android para tentar abrir o app instalado do banco (só pacotes conferidos). Vazio se não houver.
   function bankAppIntent(bank) {
     return bank && /^[A-Za-z][\w.]+$/.test(bank.pkg || "") ? "intent://#Intent;package=" + bank.pkg + ";end" : "";
@@ -1346,6 +1370,7 @@
       const priced = /R\$|\d+[.,]\d{2}\b/.test(l.text), alpha = (l.text.match(/\p{L}{3,}/gu) || []).length;
       (l.words || []).forEach((w, k) => {
         if (out.has(w)) return; const raw = String(w.t).trim(), t = clean(raw); if (!t) return;
+        if (/\*{2}$|^[*+]{2,}|-\*+$/.test(raw)) return;      // CPF/CNPJ mascarado do banco («***.953.728-**»): é de propósito, não é erro de leitura
         if (fixes[raw] && fixes[raw].final && fixes[raw].final !== raw) { put(w, fixes[raw].final, "learned"); return; }
         const mp = /^R\$(\d)\1(,\d{2})$/.exec(raw); if (mp) { put(w, "R$" + mp[1] + mp[2], "price"); return; }   // R$55,50 / R$66,20: o «R$» colado soltou um dígito repetido
         if (/^\d{4}$/.test(t) && priced && alpha >= 1 && k > 0) { const q4 = ocrQtySuggest(t); if (q4) { put(w, q4, "qty"); return; } }   // 5006 numa linha de produto com preço = 500G
@@ -1358,7 +1383,7 @@
         // vocabulário aprendido: palavra de baixa certeza que parece (1–2 letras de diferença) com uma já confirmada
         const key = t.toLowerCase();
         if (/^\p{L}{4,}$/u.test(t) && !(vocab[key] > 0) && (w.c == null || w.c < 85)) { let best = null, bd = 9; for (const v in vocab) { if (Math.abs(v.length - key.length) > 2) continue; const d = ocrEd(key, v); if (d < bd && d <= (key.length >= 8 ? 2 : 1)) { bd = d; best = v; } } if (best) { const hit = /^[A-ZÀ-Ý]+$/.test(t) ? best.toUpperCase() : /^[A-ZÀ-Ý]/.test(t) ? best[0].toUpperCase() + best.slice(1) : best; put(w, hit, "vocab"); return; } }
-        if (w.c != null && w.c < 50 && !(vocab[key] > 0) && !/^R\$$/.test(raw) && !ocrQtyOk(t.toUpperCase()) && !/^[\d.,:/-]+$/.test(raw)) put(w, "", "low");
+        if (w.c != null && w.c < 50 && !(vocab[key] > 0) && !/^R\$$/.test(raw) && !ocrQtyOk(t.toUpperCase()) && !/^[\d.,:/-]+$/.test(raw)) put(w, "", (w.c < 35 && t.length <= 4) ? "noise" : "low");
       });
     });
     return out;
@@ -1491,11 +1516,19 @@
   function ocrPayeeCheck(texts, expect) {
     const all = [].concat(texts || []).map(t => String(t || "")), out = { name: "sem_dado", doc: "sem_dado", nameHit: 0, nameOf: 0, docHit: 0 };
     const words = new Set(); all.forEach(t => normTxt(t).toLowerCase().split(/[^a-z0-9]+/).forEach(w => { if (w.length >= 3) words.add(w); }));
-    const want = normTxt((expect && expect.name) || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3);
+    const wantOf = s => normTxt(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3);
+    const hitsOf = want => want.filter(w => { const max = w.length >= 7 ? 2 : w.length >= 5 ? 1 : 0; return [...words].some(x => editDist(x, w, max) <= max); }).length;
+    const want = wantOf(expect && expect.name);
     if (want.length) {
-      out.nameOf = want.length; out.nameHit = want.filter(w => { const max = w.length >= 7 ? 2 : w.length >= 5 ? 1 : 0; return [...words].some(x => editDist(x, w, max) <= max); }).length;
+      out.nameOf = want.length; out.nameHit = hitsOf(want);
       out.name = out.nameHit >= 3 && out.nameHit / want.length >= 0.7 ? "confere" : out.nameHit >= 2 ? "parcial" : "nao";
     }
+    // Apelidos do recebedor («Paróquia Santa Isabel da Hungria», «Diocese de Lins»…): o banco pode mostrar outro nome para o mesmo recebedor. Nome curto: basta quase tudo bater (≥2 palavras e ≥70%).
+    out.alias = "";
+    ((expect && expect.aliases) || []).forEach(al => {
+      if (out.name === "confere") return; const wa = wantOf(al); if (wa.length < 2) return;
+      const h = hitsOf(wa); if (h >= 2 && h / wa.length >= 0.7) { out.name = "confere"; out.alias = String(al); out.nameOf = wa.length; out.nameHit = h; }
+    });
     const doc = String((expect && expect.doc) || "").replace(/\D/g, "");
     if (doc.length === 14 || doc.length === 11) {
       let best = 0, near = false, clash = false;
@@ -2360,7 +2393,7 @@
     INV_CAP, INV_KINDS, invKey, splitDelimited, parseExpected, inventoryReport, inventoryLookup, inventoryCsv,
     BATCH_CAP, batchKey, newBatch, batchAdd, batchRows, batchSummary, isProduct, isPay, csvSafe, toCsv, batchToCsv,
     SHORTENERS, BRANDS, brandCheck, analyzeUrl, assess, BANK_SITES, barcodeToLinha, parseWifi, parseVcard, gtinCheck, gtinKind,
-    salesList, salesDash, saleStatus, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, parsePageRange, ocrCharVote, payPaid, payRest, payAdd, PAY_METHODS, maskDateTime, e2eBank, ISPB, ocrUnrotate, ocrLayout, ocrSuspects, ocrQtySuggest, moneyFromRead, timeFromRead, parseBrDateTime, ocrLocate, proofsToCsv, proofsToHtml, proofRows, sniffKind, docType, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
+    salesList, salesDash, saleStatus, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, parseAliases, payBase, payLink, payLinkParse, parsePageRange, ocrCharVote, payPaid, payRest, payAdd, PAY_METHODS, maskDateTime, e2eBank, ISPB, ocrUnrotate, ocrLayout, ocrSuspects, ocrQtySuggest, moneyFromRead, timeFromRead, parseBrDateTime, ocrLocate, proofsToCsv, proofsToHtml, proofRows, sniffKind, docType, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
     ymKey, SOBRESCREVE, recKey, conflitoTexto, conflitoPartes, achaFornecedor, fzNorm, PLANO_GRUPOS, PLANO_PADRAO, dreGerencial, dreRalo, curvaABC, planoSugere, planoLista, planoGrupoDe, nfeParcelas, nfceChave, nfceTexto, nfceMatchProdutos, imgQualidade, IMGQ, contasAlertas, contasAlertaTexto, recurringState, cleanRecurring, cleanVoce, stmtNumber, stmtDate, parseStatement, matchStatement, matchContas, maskCpfDisplay, sha256Hex, sha256Bytes, auditAppend, auditVerify, auditHead, e2eInfo, parseReceipt, matchReceipt, normTxt, ocrFixNumbers, ocrFindE2E, ocrVoteE2E, ocrExtract, ocrMerge, ocrPayeeCheck, ocrTextDate, ocrIntAmount, parseMachineReport, STORE_METHODS, cleanStore, storeBalances, storeStockIn, storeCount, storeSell, storeVoid, storeSummary, storeApply, adminOverview, adminStores, reconcileBySector, suggestTermMap, gtinValid, privacyKinds, LOOKUP_HOSTS, lookupQuery, lookupUrl, lookupParse, safeLink, FLOW_ACTIONS, cleanFlows, storeSummaryText, storeReportSpec, fuzzyFind, storeLow, storeCartDesc, reconcileTotals, e2eKey, periodRange, closingSummary, chargesToCsv, fillTemplate, guideDirection, guideBox, guideHint, guideLevel, makeFallback,
     userSlug, nfeCheck, nfeMatch, nfePrice, nfeUnitCost, nfeApply, nfeFmtChave, nfeTitle, nfeGtin,
     BANKS, mod11Boleto, mod10, linhaToBarcode, dueDate, nfeValid, parseBoleto, classify

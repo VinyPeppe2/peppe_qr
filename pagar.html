@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b7a55">
+<title>Pagar com Pix</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f7f5;--card:#fff;--tx:#14231c;--mut:#5a6b63;--ac:#0b7a55;--line:#d6e2dc;--warn:#8a5a00}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1714;--card:#17221d;--tx:#e8f2ed;--mut:#9db0a6;--ac:#2fbf8a;--line:#2a3a33;--warn:#f0c36a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:460px;margin:0 auto;padding:18px 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px}
+h1{font-size:1.15rem;margin:0 0 4px}.mut{color:var(--mut);font-size:.92rem}
+.amt{font-size:2.2rem;font-weight:800;margin:6px 0}.who{font-weight:700}
+button{font:inherit;font-weight:700;width:100%;padding:16px;border-radius:14px;border:0;background:var(--ac);color:#fff;cursor:pointer;margin-top:12px}
+button:active{filter:brightness(.92)}
+textarea{width:100%;font:13px/1.35 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:12px;padding:10px;background:transparent;color:var(--tx);resize:none}
+ol{padding-left:1.2rem;margin:.4rem 0}#qr{display:flex;justify-content:center;padding:10px;background:#fff;border-radius:12px;margin-top:8px}
+.note{color:var(--warn);font-size:.9rem}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <section id="ok" hidden>
+    <div class="card">
+      <h1>Pagar com Pix</h1>
+      <div class="mut">Você vai pagar para</div>
+      <div class="who" id="who"></div>
+      <div class="amt" id="amt"></div>
+      <div class="mut" id="ref"></div>
+      <button id="copy" type="button">Copiar código Pix</button>
+      <p id="msg" class="mut" role="status" aria-live="polite" style="margin:8px 0 0"></p>
+    </div>
+    <div class="card">
+      <b>Como pagar</b>
+      <ol>
+        <li>Toque em <b>Copiar código Pix</b>.</li>
+        <li>Abra o app do seu banco e escolha <b>Pix › Pix Copia e Cola</b>.</li>
+        <li>Cole o código, <b>confira o nome e o valor</b> acima e confirme.</li>
+      </ol>
+      <p class="note">Confira se o nome de quem recebe é o esperado antes de pagar.</p>
+    </div>
+    <div class="card">
+      <b>Prefere o código na tela?</b>
+      <textarea id="code" rows="4" readonly aria-label="Código Pix copia e cola"></textarea>
+      <div class="mut" style="margin-top:8px">Ou leia o QR Code pelo app do banco (de outro aparelho):</div>
+      <div id="qr" aria-label="QR Code do Pix"></div>
+    </div>
+  </section>
+  <section id="bad" class="card" hidden>
+    <h1>Link incompleto</h1>
+    <p>Este link de pagamento está incompleto ou foi alterado, então não é seguro usá-lo. Peça a quem enviou para mandar a cobrança de novo.</p>
+  </section>
+</main>
+<script src="core.js"></script>
+<script src="vendor/qrcode.min.js"></script>
+<script src="js/pagar.js"></script>
+</body>
+</html>

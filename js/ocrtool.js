@@ -35,7 +35,7 @@ function otReset() { $("otWork").classList.add("hidden"); $("otDrop").classList.
 function otLog() {
   if (!ot || ot.logged || !ot.words || !ot.words.length) return; const dbt = ot.words.filter(w => w.doubt).length; if (!dbt && !ot.fixes.length) return;
   ot.logged = true; const c = k => ot.fixes.filter(f => f.by === k).length;
-  if (typeof auditLog === "function") auditLog("ocr_tool", null, t("ot_audit", { f: String(ot.name).slice(0, 40), d: dbt, o: c("confirmou"), s: c("sugestao"), c: c("digitou"), at: new Date().toLocaleString(LANGTAG[lang]) }));
+  if (typeof auditLog === "function") auditLog("ocr_tool", null, t("ot_audit", { f: String(ot.name).slice(0, 40), d: dbt, o: c("confirmou"), s: c("sugestao"), c: c("digitou"), r: c("removeu"), at: new Date().toLocaleString(LANGTAG[lang]) }));
 }
 async function otLoad(file) {
   if (!file) return; if (file.size > OT_MAX) { toast(t("ot_big")); return; }
@@ -73,7 +73,7 @@ function otMapWords(sess) {
   const sus = sess.layout ? C.ocrSuspects(sess.layout, otSet.aprender ? otLearn : null) : new Map(), strict = otSet.rigor === "tudo";
   (sess.pw || []).forEach(w => { const s = String(w.t || "").trim(); if (!s || !w.n) return; const i = txt.indexOf(s, cur); if (i < 0) return; cur = i + s.length; const k = (seen.get(s) || 0); seen.set(s, k + 1);
     const sg = sus.get(w), alnum = /[\p{L}\p{N}]/u.test(s), doubt = strict ? ((w.c < OT_CONF && alnum && !/^R\$$/.test(s)) || !!sg) : (!!sg || (!sess.layout && w.c < OT_LOW && alnum));
-    words.push({ t: s, c: w.c, n: w.n, occ: k, doubt, sug: sg ? sg.suggest : "", why: sg ? sg.why : (doubt ? "low" : ""), state: "" }); });
+    words.push({ src: w, t: s, c: w.c, n: w.n, occ: k, doubt, sug: sg ? sg.suggest : "", why: sg ? sg.why : (doubt ? "low" : ""), state: "" }); });
   return words;
 }
 function otShow(sess) {
@@ -88,11 +88,20 @@ function otShow(sess) {
 }
 async function otCrop(sess, wd, cv) {
   try {
-    if (!sess.bmp) sess.bmp = createImageBitmap(sess.img); const bm = await sess.bmp, W = bm.width, H = bm.height, b = wd.n, px = Math.max(0.01, (b[2] - b[0]) * 0.25), py = Math.max(0.006, (b[3] - b[1]) * 0.5);
-    const x0 = Math.max(0, b[0] - px) * W, y0 = Math.max(0, b[1] - py) * H, x1 = Math.min(1, b[2] + px) * W, y1 = Math.min(1, b[3] + py) * H, k = Math.min(4, 220 / Math.max(1, x1 - x0));
-    cv.width = Math.max(1, Math.round((x1 - x0) * k)); cv.height = Math.max(1, Math.round((y1 - y0) * k)); cv.getContext("2d").drawImage(bm, x0, y0, x1 - x0, y1 - y0, 0, 0, cv.width, cv.height);
+    if (!sess.bmp) sess.bmp = createImageBitmap(sess.img); const bm = await sess.bmp, W = bm.width, H = bm.height, b = wd.n, px = Math.max(0.03, (b[2] - b[0]) * 0.8), py = Math.max(0.006, (b[3] - b[1]) * 0.6);
+    const x0 = Math.max(0, b[0] - px) * W, y0 = Math.max(0, b[1] - py) * H, x1 = Math.min(1, b[2] + px) * W, y1 = Math.min(1, b[3] + py) * H, k = Math.min(4, 300 / Math.max(1, x1 - x0));
+    cv.width = Math.max(1, Math.round((x1 - x0) * k)); cv.height = Math.max(1, Math.round((y1 - y0) * k)); const cx = cv.getContext("2d"); cx.drawImage(bm, x0, y0, x1 - x0, y1 - y0, 0, 0, cv.width, cv.height);
+    // moldura laranja na palavra em dúvida: o resto do trecho é contexto (antes e depois)
+    cx.lineWidth = 3; cx.strokeStyle = "#ff9f1c"; cx.strokeRect((b[0] * W - x0) * k - 2, (b[1] * H - y0) * k - 2, (b[2] - b[0]) * W * k + 4, (b[3] - b[1]) * H * k + 4);
   } catch { cv.remove(); }
 }
+// Trecho antes e depois da palavra, na mesma linha do texto (até 3 palavras de cada lado)
+function otCtx(sess, wd) {
+  const lines = sess.layout && sess.layout.lines; if (!lines || !wd.src) return null; const l = lines.find(x => x.words && x.words.includes(wd.src)); if (!l) return null; const k = l.words.indexOf(wd.src);
+  return { b: l.words.slice(Math.max(0, k - 3), k).map(w => w.t).join(" "), a: l.words.slice(k + 1, k + 4).map(w => w.t).join(" "), mb: k > 3, ma: k + 4 < l.words.length };
+}
+// O que mudou entre o lido e a sugestão (prefixo/sufixo em comum ficam normais, o miolo vai destacado)
+function otDiff(a, b) { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; let j = 0; while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++; return { pre: a.slice(0, i), am: a.slice(i, a.length - j), bm: b.slice(i, b.length - j), suf: a.slice(a.length - j) }; }
 // Rola só a coluna da foto (fixa na tela) até centralizar a caixa, sem mexer na lista de dúvidas
 function otPhotoScroll(bx) { try { const c = $("otPhoto"), r = bx.getBoundingClientRect(), cr = c.getBoundingClientRect(); c.scrollTop += (r.top - cr.top) - c.clientHeight / 2 + r.height / 2; } catch { /* ok */ } }
 // Onde está a palavra agora no texto (enésima ocorrência entre as palavras que têm a mesma forma atual)
@@ -121,13 +130,16 @@ function otRender(sess, focusNext) {
     const go = () => otFix(sess, wd, inp.value.trim());
     btn.onclick = go; inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
     const cv = sess.img ? el("canvas", { "aria-hidden": "true" }) : null, why = wd.sug ? el("div", { class: "hint", text: t("ot_sug_line", { s: wd.sug, w: t("ot_why_" + wd.why) }) }) : wd.why && wd.why !== "low" ? el("div", { class: "hint", text: t("ot_why_" + wd.why) }) : null;
+    const cx = otCtx(sess, wd), ctxEl = cx ? el("div", { class: "ot-ctx" }, el("span", { text: (cx.mb ? "… " : "") + (cx.b ? cx.b + " " : "") }), el("mark", { text: wd.t }), el("span", { text: (cx.a ? " " + cx.a : "") + (cx.ma ? " …" : "") })) : null;
+    const df = wd.sug && wd.sug !== wd.t ? otDiff(wd.t, wd.sug) : null, diffEl = df && (df.am || df.bm) ? el("div", { class: "ot-ctx" }, el("span", { text: t("ot_diff_read") + " " + df.pre }), el("mark", { text: df.am || "∅" }), el("span", { text: df.suf + "  →  " + t("ot_diff_sug") + " " + df.pre }), el("mark", { text: df.bm || "∅" }), el("span", { text: df.suf })) : null;
+    const rmv = el("button", { type: "button", class: "small", text: t("ot_not_text") }); rmv.onclick = () => otRemove(sess, wd);
     const seeT = el("button", { type: "button", class: "small", text: t("ot_see_text") }), seeP = sess.img ? el("button", { type: "button", class: "small", text: t("ot_see_photo") }) : null;
     // destaque: a dúvida ativa ganha cor própria, mão apontando e (modo foco) o resto da foto escurece; passar o mouse só reforça o contorno
     if (wd.n[0] < 0.1) bx.classList.add("edge");
     const act = scroll => { boxes.querySelectorAll(".on").forEach(x => x.classList.remove("on")); bx.classList.add("on"); boxes.classList.toggle("focus", !!otSet.foco); if (scroll) otPhotoScroll(bx); }, flash = () => act(true);
     seeT.onclick = () => { act(true); otSeeText(sess, wd); };
     if (seeP) seeP.onclick = () => act(true);
-    const row = el("div", { class: "pr-ck-row" + (wd.state ? "" : " doubt") }, el("div", { class: "pr-ck-head" }, el("span", { class: "hint", text: t("ot_conf", { c: wd.c }) + " · «" + wd.t + "»" }), el("span", { class: wd.state ? "ok" : "bad", text: wd.state === "digitou" ? t("pr_ck_typed") : wd.state === "sugestao" ? t("ot_sug_done") : wd.state ? t("pr_ck_done") : t("pr_ck_look") })), why, cv, el("div", { class: "pr-ck-act" }, inp, btn), el("div", { class: "pr-ck-act" }, seeT, seeP));
+    const row = el("div", { class: "pr-ck-row" + (wd.state ? "" : " doubt") }, el("div", { class: "pr-ck-head" }, el("span", { class: "hint", text: t("ot_conf", { c: wd.c }) + " · «" + wd.t + "»" }), el("span", { class: wd.state ? "ok" : "bad", text: wd.state === "digitou" ? t("pr_ck_typed") : wd.state === "sugestao" ? t("ot_sug_done") : wd.state === "removeu" ? t("ot_removed") : wd.state ? t("pr_ck_done") : t("pr_ck_look") })), why, ctxEl, diffEl, cv, el("div", { class: "pr-ck-act" }, inp, btn), el("div", { class: "pr-ck-act" }, seeT, seeP, wd.state ? null : rmv));
     row.addEventListener("focusin", flash); row.onmouseenter = () => bx.classList.add("hov"); row.onmouseleave = () => bx.classList.remove("hov");
     bx.onclick = () => { act(false); try { row.scrollIntoView({ block: "center", behavior: "smooth" }); } catch { /* ok */ } inp.focus(); row.classList.add("flash"); setTimeout(() => row.classList.remove("flash"), 1200); };
     list.append(row); if (cv) otCrop(sess, wd, cv);
@@ -141,11 +153,14 @@ function otApply(sess, wd, val, how) {
     const want = wd.occ - sess.words.filter(x => x !== wd && x.t === wd.t && x.occ < wd.occ && x.changed).length; let from = 0, idx = -1, k = -1;
     for (;;) { const i = v.indexOf(wd.t, from); if (i < 0) break; k++; if (k === want) { idx = i; break; } from = i + wd.t.length; }
     if (idx < 0) return false; ta.value = v.slice(0, idx) + val + v.slice(idx + wd.t.length); wd.final = val; wd.changed = true; }
-  wd.state = how; sess.fixes.push({ read: wd.t, final: val, by: how, at: new Date().toISOString() }); otLearnFrom(wd, how, val); return true;
+  wd.state = how; sess.fixes.push({ read: wd.t, final: val, by: how, at: new Date().toISOString() }); if (how !== "removeu") otLearnFrom(wd, how, val); return true;
 }
 function otFix(sess, wd, val) {
   if (ot !== sess || !val) return; const how = val === wd.t ? "confirmou" : (wd.sug && val === wd.sug) ? "sugestao" : "digitou";
   if (!otApply(sess, wd, val, how)) { toast(t("ot_notfound")); return; } otRender(sess, true);
+}
+function otRemove(sess, wd) {
+  if (ot !== sess) return; if (!otApply(sess, wd, "", "removeu")) { toast(t("ot_notfound")); return; } $("otText").value = $("otText").value.replace(/[ \t]+$/gm, ""); otRender(sess, true);
 }
 async function otAcceptAll() {
   const sess = ot; if (!sess) return; const todo = sess.words.filter(w => w.doubt && !w.state && w.sug); if (!todo.length) return;
