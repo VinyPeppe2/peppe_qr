@@ -859,13 +859,18 @@
     <p id="pvTo" class="hint"></p>
     <textarea id="pvText" class="rv-note" rows="10" spellcheck="true" aria-label="Mensagem"></textarea>
     <p class="hint" data-i18n="pv_hint"></p>
-    <div id="pvCodeBox" class="hidden">
-      <p class="hint" style="margin-bottom:4px"><b id="pvCodeTitle"></b></p>
-      <textarea id="pvCode" class="rv-note" rows="3" readonly spellcheck="false" aria-label="Código Pix"></textarea>
-      <p id="pvStep" class="hint" role="status" style="font-weight:700"></p>
-      <div class="actions"><button id="pvCodeCopy" type="button" data-i18n="pv_code_copy"></button><button id="pvCodeSend" type="button" data-i18n="pv_code_send"></button></div>
-    </div>
+    <p id="pvStep" class="hint" role="status" style="font-weight:700"></p>
+    <div id="pvCodeBox" class="pv-coderow hidden"><span id="pvCodeTitle" class="hint grow"></span><button id="pvCodeSend" class="small" type="button" data-i18n="pv_code_open"></button></div>
     <div class="actions"><button id="pvShare" type="button" class="hidden" data-i18n="pv_share"></button><button id="pvCopy" type="button" data-i18n="copy"></button><button id="pvSend" class="primary" type="button" data-i18n="pv_send"></button></div>
+  </div>
+</div>
+<div id="pvCodeModal" class="modal hidden" style="z-index:86" role="dialog" aria-modal="true" aria-labelledby="pvCodeModalT">
+  <div class="modal-card">
+    <div class="history-head"><h2 id="pvCodeModalT" style="margin:0" data-i18n="pv_code_mtitle"></h2><button id="pvCodeMClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
+    <p id="pvCodeMTo" class="hint"></p>
+    <textarea id="pvCode" class="rv-note" rows="5" readonly spellcheck="false" aria-label="Código Pix"></textarea>
+    <p class="hint" data-i18n="pv_code_mhint"></p>
+    <div class="actions"><button id="pvCodeCopy" type="button" data-i18n="pv_code_copy"></button><button id="pvCodeGo" class="primary" type="button" data-i18n="pv_code_go"></button></div>
   </div>
 </div>
 <div id="voceModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="voceQrAmt">

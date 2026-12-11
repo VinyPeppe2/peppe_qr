@@ -8,14 +8,14 @@
 PeppeGuard.mod("clients");
 
 /* ================= Clientes e itens frequentes ================= */
-let clients = jget("peppe-clients", []), freqItems = jget("peppe-items", []);
+let clients = jget("peppe-clients", []), freqItems = jget("peppe-items", []), clientsArch = jget("peppe-clientsarch", []);   // arquivados (exclusão reversível); a chave só tem letras para entrar no backup
 PeppeGuard.step("clients#1", () => {
   if (!Array.isArray(clients)) clients = [];
   if (!Array.isArray(freqItems)) freqItems = [];
   clients = clients.filter(c => c && typeof c.id === "string" && typeof c.name === "string").slice(0, 200);
   freqItems = freqItems.filter(i => i && typeof i.id === "string" && Number.isFinite(i.amount)).slice(0, 100);
 });
-const saveClients = () => jset("peppe-clients", clients), saveItems = () => jset("peppe-items", freqItems);
+const saveClients = () => { jset("peppe-clients", clients); jset("peppe-clientsarch", clientsArch); }, saveItems = () => jset("peppe-items", freqItems);
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let selectedClient = null;
 function renderClients() {
@@ -29,7 +29,10 @@ function renderClients() {
   const list = $("savedList"); list.replaceChildren();
   if (!clients.length && !freqItems.length) { list.append(el("p", { class: "hint", text: t("sv_empty") })); return; }
   clients.forEach(c => list.append(el("div", { class: "sv-row" }, el("span", { text: "👤 " + c.name + (c.phone ? " · " + c.phone : "") + (c.cpf ? " · CPF " + C.maskCpfDisplay(c.cpf) : "") }),
-    el("button", { class: "small", type: "button", text: "🗑", "aria-label": t("ch_del"), onclick: async () => { if (!(await uiConfirm(t("sv_del_confirm"), { danger: true }))) return; clients = clients.filter(x => x !== c); saveClients(); renderClients(); } }))));
+    el("button", { class: "small", type: "button", text: "🗑", title: t("cl_arch_btn"), "aria-label": t("cl_arch_btn"), onclick: () => clientArchive(c) }))));
+  clientsArch.forEach(c => list.append(el("div", { class: "sv-row", style: "opacity:.75" }, el("span", { text: "🗄 " + c.name + (c.phone ? " · " + c.phone : "") + " · " + t("cl_arch_label") }),
+    el("span", {}, el("button", { class: "small", type: "button", text: "↩", title: t("cl_restore"), "aria-label": t("cl_restore"), onclick: () => clientRestore(c) }),
+      el("button", { class: "small", type: "button", text: "🗑", title: t("cl_del_forever"), "aria-label": t("cl_del_forever"), onclick: () => clientErase(c) })))));
   freqItems.forEach(i => list.append(el("div", { class: "sv-row" }, el("span", { text: "★ " + (i.desc || t("ch_noname")) + " · " + fmtMoney(i.amount) }),
     el("button", { class: "small", type: "button", text: "🗑", "aria-label": t("ch_del"), onclick: async () => { if (!(await uiConfirm(t("sv_del_confirm"), { danger: true }))) return; freqItems = freqItems.filter(x => x !== i); saveItems(); renderClients(); } }))));
 }

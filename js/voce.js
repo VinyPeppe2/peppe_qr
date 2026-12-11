@@ -14,7 +14,7 @@ let voceCart = [];                                                              
 let voceMulti = 1, voceUndo = [], voceFocus = false, voceTool = "", voceEditing = "";   // voceFocus: «modo maquininha» (tela cheia) do Somar vários
                                                         // «×N» do próximo toque (como no caixa) e pilha do «desfazer último»
 // Ajuste (desconto/acréscimo em %) acompanha o subtotal dos produtos; em R$ fica fixo. Centavos inteiros: sem erro de arredondamento.
-function voceAdjFix() { const sub = voceCart.reduce((a, i) => a + (i.adj ? 0 : Math.round(i.price * 100) * i.qty), 0); voceCart.forEach(i => { if (i.adj && i.pct != null) i.price = Math.round(sub * i.pct / 100) / 100; }); }
+function voceAdjFix() { const sub = voceCart.reduce((a, i) => a + (i.adj ? 0 : Math.round(i.price * 100) * i.qty), 0); voceCart.forEach(i => { if (i.adj && i.pct != null) { i.price = Math.round(sub * i.pct / 100) / 100; i.label = (i.base || (i.pct < 0 ? "Desconto" : "Acréscimo")) + " " + String(Math.abs(i.pct)).replace(".", ",") + "% sobre " + fmtMoney(sub / 100); } }); }   // a linha mostra a base: quando entra produto/valor calculado depois, o % é refeito e o texto acompanha
 const voceCartSum = () => { voceAdjFix(); return voceCart.reduce((a, i) => a + Math.round(i.price * 100) * i.qty, 0) / 100; };
 function voceCartUndo() { const u = voceUndo.pop(); if (!u) return; const it = voceCart.find(x => x.key === u.key); if (it) it.qty = Math.max(0, it.qty - u.n); voceCart = voceCart.filter(x => x.qty > 0); renderVoce(); }
 const voceQtyHidden = () => settings.hideQty !== false;
@@ -47,7 +47,7 @@ function voceAdjSet(sign, mode, val, lab) {
   const s = sign < 0 ? -1 : 1, nome = s < 0 ? "Desconto" : "Acréscimo", num = String(v).replace(".", ",");
   if (mode === "p" && v > 100) { toast("Percentual acima de 100%."); return false; }
   voceCart = voceCart.filter(x => !x.adj);
-  const base = lab ? lab : nome, it = { key: "adj", label: mode === "p" ? base + " " + num + "%" : base, price: mode === "p" ? 0 : s * v, qty: 1, adj: true, pct: mode === "p" ? s * v : null };
+  const base = lab ? lab : nome, it = { key: "adj", base, label: mode === "p" ? base + " " + num + "%" : base, price: mode === "p" ? 0 : s * v, qty: 1, adj: true, pct: mode === "p" ? s * v : null };
   voceCart.push(it);
   if (voceCartSum() <= 0) { voceCart = voceCart.filter(x => !x.adj); toast("O desconto não pode zerar a conta."); renderVoce(); return false; }
   voceUndo = []; renderVoce(); return true;
@@ -55,7 +55,7 @@ function voceAdjSet(sign, mode, val, lab) {
 let voceWaDigits = "", voceWaName = "";
 function voceWaRecentRender() {
   const box = $("voceWaRecent"), list = Array.isArray(settings.waRecent) ? settings.waRecent : [];
-  box.replaceChildren(...list.map(n => el("button", { type: "button", class: "small", text: C.phoneMask(n), onclick: () => voceWaPick(n, (clientsByNum(n)[0] || {}).name || "") })));
+  box.replaceChildren(...list.map(n => { const who = typeof clientsByNum === "function" ? ((clientsByNum(n)[0] || {}).name || "") : "";   /* voceclientes.js carrega depois */   /* voceclientes.js carrega depois */ return el("span", { class: "voce-chip" }, el("button", { type: "button", class: "small", text: (who ? who + " · " : "") + C.phoneMask(n), onclick: () => voceWaPick(n, who) }), el("button", { type: "button", class: "small chip-x", text: "✕", title: t("cl_recent_rm"), "aria-label": t("cl_recent_rm") + ": " + C.phoneMask(n), onclick: () => { settings.waRecent = list.filter(x => x !== n); saveSettings(); voceWaRecentRender(); } })); }));
 }
 function voceWaRemember(n) { if (!C.waPhone(n)) return; const l = (Array.isArray(settings.waRecent) ? settings.waRecent : []).filter(x => x !== n); l.unshift(n); settings.waRecent = l.slice(0, 5); saveSettings(); }
 let voceNotes = [], voceNotesWa = false;   // memória de cálculo da venda atual (vira observação da cobrança)
@@ -233,7 +233,7 @@ PeppeGuard.step("voce#1", () => {
   const ops = ["+", "−", "×", "÷", "(", ")", "%"]; $("calcOps").replaceChildren(...ops.map(k => el("button", { type: "button", class: "ck", text: k, "aria-label": "Inserir " + k, onmousedown: e => e.preventDefault(), onclick: () => { const i = $("calcIn"), a = i.selectionStart == null ? i.value.length : i.selectionStart, z = i.selectionEnd == null ? a : i.selectionEnd; i.value = i.value.slice(0, a) + k + i.value.slice(z); i.focus(); try { i.setSelectionRange(a + 1, a + 1); } catch { /* sem seleção */ } calcShow(); } })));
   $("calcClear").onclick = () => { $("calcIn").value = ""; calcShow(); $("calcIn").focus(); };
   $("calcMemClear").onclick = () => { voceNotes = []; calcMemRender(); $("calcIn").focus(); };
-  $("calcUse").onclick = () => { const v = calcEnter(); if (v === null) return; if (!(v > 0)) { toast("O resultado precisa ser maior que zero."); return; } voceNotesWa = $("calcWa").checked; voceCartAdd("calc" + Date.now(), "Valor calculado", v, 1); $("calcIn").value = ""; calcShow(); calcClose(); };
+  $("calcUse").onclick = () => { const v = calcEnter(); if (v === null) return; if (!(v > 0)) { toast("O resultado precisa ser maior que zero."); return; } voceNotesWa = $("calcWa").checked; const lastN = voceNotes[voceNotes.length - 1] || "", expr = lastN.split(" = ")[0].replace(/\s+/g, ""), lab = expr && !/^[\d.,]+$/.test(expr) ? "Valor calculado (" + expr.slice(0, 30) + ")" : "Valor calculado"; voceCartAdd("calc" + Date.now(), lab, v, 1); $("calcIn").value = ""; calcShow(); calcClose(); };
   voceWaRecentRender();
   $("voceFocusExit").onclick = () => { voceFocus = false; renderVoce(); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && voceFocus && $("previewModal").classList.contains("hidden") && !document.querySelector(".modal:not(.hidden)")) { voceFocus = false; renderVoce(); } });
