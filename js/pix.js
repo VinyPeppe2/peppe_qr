@@ -100,7 +100,7 @@ function nextRef() {
 function waGreet(now) { const h = (now instanceof Date ? now : new Date()).getHours(); return t(h < 12 ? "wa_g_m" : h < 18 ? "wa_g_t" : "wa_g_n"); }
 function waItemsOn(c) { return settings.waItems !== false && Array.isArray(c.rodada) && c.rodada.length > 0; }
 function waText(c, o) {
-  const first = (c.client || "").trim().split(/\s+/)[0], hello = t("wa_hello", { g: waGreet(), n: first ? ", " + first : "" });
+  const nm = (c.client || "").replace(/\s+/g, " ").trim().split(" "), first = (/^(dona|seu|sr|sra|dr|dra|tia|tio|vo|vovo|padre|pe|irma|irmao|madrinha|padrinho|prima|primo|mae|pai)\.?$/i.test(C.normTxt(nm[0])) && nm[1] ? nm.slice(0, 2).join(" ") : nm[0]) || "", hello = t("wa_hello", { g: waGreet(), n: first ? ", " + first : "" });
   const lines = waItemsOn(c) ? c.rodada.map(i => "• " + i.qty + "× " + i.label + (c.rodada.length > 1 || i.qty > 1 ? " — " + fmtMoney(i.price * i.qty) : "")).join("\n") : "";
   const lead = waItemsOn(c) ? t("wa_lead_items", { items: lines, amount: fmtMoney(c.amount) }) : t("wa_lead", { amount: fmtMoney(c.amount), desc: c.desc ? t("wa_desc", { x: c.desc }) : "" });
   const obsTxt = c.obsWa && c.obs ? "\n\n*Cálculo:*\n" + c.obs : "";
@@ -204,7 +204,7 @@ $("makePix").onclick = () => {
       jset("peppe-pixprofile", pixProfile); pixEditing = false; pixShowKey = false; renderPixProfile(); toast(t("pp_saved"));
     } else toast(t("pix_created"));
     // registra a cobrança na lista (precisa de valor); o QR e o botão do WhatsApp sempre funcionam
-    pixCharge = C.newCharge({ amount, desc: $("pixDesc").value, due: $("pixDue").value, phone: $("pixPhone").value, payload: pixPayload, validityHours: $("pixValid").value, ref: txid, code: saleCode });
+    pixCharge = C.newCharge({ amount, desc: $("pixDesc").value, due: $("pixDue").value, phone: $("pixPhone").value, payload: pixPayload, validityHours: $("pixValid").value, ref: txid, code: saleCode, seller: sellerName() });
     pixCharge.name = C.sanitizePixText(name, 25); pixCharge.key = key;
     try { const cl = typeof currentClient === "function" ? currentClient() : null; if (cl) pixCharge.client = cl.name; } catch {}
     if (pixCharge.amount > 0) { pixCharge.dirty = true; charges.unshift(pixCharge); charges = charges.slice(0, C.CHARGE_CAP); saveCharges(); if (typeof auditLog === "function") auditLog("created", pixCharge, fmtMoney(pixCharge.amount)); renderCharges(); if (typeof renderClosing === "function") renderClosing(); if (typeof cloudPush === "function") cloudPush(pixCharge).then(() => renderCharges()); }

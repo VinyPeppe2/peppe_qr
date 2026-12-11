@@ -17,7 +17,60 @@ const salesFind = id => charges.find(c => c.id === id);
 function salesOpen(tab) {
   salesTab = tab === "dash" ? "dash" : "list"; $("salesModal").classList.remove("hidden"); salesRender(); $("salesClose").focus();
 }
-function salesClose() { $("salesModal").classList.add("hidden"); }
+function salesClose() { svPhotoClose(); svRevoke(); $("salesModal").classList.add("hidden"); }
+
+/* ---------- Fotos da venda: miniaturas, visualizador e «anexar mais» (sem abrir a edição) ---------- */
+let svUrls = [], svView = { c: null, i: 0, url: "" }, svAttachTo = null;
+const svRevoke = () => { svUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch { /* ok */ } }); svUrls = []; };
+const saleProofs = c => proofs.filter(p => p.chargeId === c.id);
+const svIsPdf = (p, f) => /pdf/i.test((f && f.type) || p.type || "") || /\.pdf$/i.test(p.name || "");
+function svThumbs(c, box) {
+  const list = saleProofs(c);
+  list.slice(0, 4).forEach((p, i) => {
+    const b = el("button", { type: "button", class: "sv-th", title: "Ver foto " + (i + 1) + " de " + list.length, "aria-label": "Ver foto " + (i + 1) + " de " + list.length, onclick: () => svPhotoOpen(c, i) }, svIsPdf(p) ? "📄" : "🖼");
+    box.append(b);
+    proofFiles.get(p.id).then(f => { if (!f || !b.isConnected || svIsPdf(p, f)) return; const u = URL.createObjectURL(f); svUrls.push(u); b.replaceChildren(el("img", { src: u, alt: "", onerror: () => b.replaceChildren("🖼") })); }).catch(() => { /* fica o ícone */ });
+  });
+  if (list.length > 4) box.append(el("button", { type: "button", class: "sv-th more", text: "+" + (list.length - 4), "aria-label": "Ver todas as " + list.length + " fotos", onclick: () => svPhotoOpen(c, 4) }));
+}
+async function svPhotoShow() {
+  const c = svView.c, list = c ? saleProofs(c) : []; if (!list.length) { svPhotoClose(); return; }
+  svView.i = Math.max(0, Math.min(svView.i, list.length - 1)); const p = list[svView.i], stage = $("svPhotoStage");
+  if (svView.url) { try { URL.revokeObjectURL(svView.url); } catch { /* ok */ } svView.url = ""; }
+  $("svPhotoTitle").textContent = (c.code ? c.code + " · " : "") + "Foto " + (svView.i + 1) + " de " + list.length;
+  $("svPhotoInfo").textContent = (p.name || "foto") + " · " + fmtDateTime(p.ts) + " · " + (p.level === "anexo" ? "anexo" : lvText(p.level));
+  $("svPrev").disabled = svView.i === 0; $("svNext").disabled = svView.i >= list.length - 1;
+  stage.replaceChildren(el("p", { class: "hint", text: "Carregando…" }));
+  const f = await proofFiles.get(p.id); if (svView.c !== c || saleProofs(c)[svView.i] !== p) return;
+  if (!f) { stage.replaceChildren(el("p", { class: "hint", text: "O arquivo desta foto não está mais neste aparelho." })); $("svPhotoOpen").disabled = true; return; }
+  $("svPhotoOpen").disabled = false; svView.url = URL.createObjectURL(f);
+  stage.replaceChildren(svIsPdf(p, f) ? el("p", {}, "📄 PDF. ", el("button", { type: "button", class: "small", text: "Abrir o PDF", onclick: () => openUrl(svView.url) })) : el("img", { src: svView.url, alt: "Foto " + (svView.i + 1) + " da venda", onerror: () => stage.replaceChildren(el("p", { class: "hint", text: "Este aparelho não consegue mostrar esse tipo de imagem aqui. Use «Abrir em outra aba»." })) }));
+}
+function svPhotoOpen(c, i) { svView = { c, i: i || 0, url: "" }; $("svPhotoModal").classList.remove("hidden"); svPhotoShow(); $("svPhotoClose").focus(); }
+function svPhotoClose() { if (svView.url) { try { URL.revokeObjectURL(svView.url); } catch { /* ok */ } } svView = { c: null, i: 0, url: "" }; $("svPhotoModal").classList.add("hidden"); }
+async function svAddFiles(c, files) {
+  let added = 0, dup = 0, bad = 0, big = 0;
+  for (const f of files) {
+    if (f.size > PROOF_MAX) { big++; continue; }
+    let kind = ""; try { kind = C.sniffKind(new Uint8Array(await f.slice(0, 16).arrayBuffer())); } catch { /* usa o tipo informado */ }
+    const isPdf = kind ? kind === "pdf" : (/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)), isImg = kind ? /^(png|jpeg|webp|gif|heic)$/.test(kind) : /^image\//i.test(f.type);
+    if (!isPdf && !isImg) { bad++; continue; }
+    const hash = await sha256Hex(f);
+    if (hash && proofs.some(p => p.chargeId === c.id && p.hash === hash)) { dup++; continue; }
+    const id = newId();
+    await proofFiles.put(id, f);
+    proofs.unshift({ id, chargeId: c.id, ts: new Date().toISOString(), name: String(f.name || "foto").slice(0, 80), type: f.type || (isPdf ? "application/pdf" : "image/jpeg"), size: f.size, hash, e2e: "", amount: c.amount, level: "anexo", warns: [], client: c.client || "", desc: c.desc || "", stored: proofFiles.persistent, extra: true });
+    c.proofIds = (c.proofIds || []).concat(id).slice(-10); added++;
+  }
+  if (added) {
+    c.dirty = true; saveProofs(); saveCharges(); if (typeof renderProofs === "function") renderProofs(); if (typeof renderCharges === "function") renderCharges();
+    if (typeof auditLog === "function") auditLog("proof_extra", c, added + " foto(s)"); if (typeof cloudPush === "function") cloudPush(c);
+  }
+  const parts = [added ? added + " foto(s) anexada(s) à venda." : "", dup ? dup + " já estava(m) anexada(s)." : "", bad ? bad + " não é imagem nem PDF." : "", big ? big + " passa(m) de 10 MB." : ""].filter(Boolean);
+  toast(parts.join(" ") || "Nada para anexar.", 5000);
+  salesRender(); if (svView.c === c) svPhotoShow();
+}
+const svAttach = c => { svAttachTo = c; $("svFile").value = ""; $("svFile").click(); };
 
 /* ---------- gráficos ---------- */
 const svColors = ["var(--accent,#0a7d52)", "#e0a100", "#c0392b", "#2f6fdb", "#7a4fd0", "#16a39a"];
@@ -48,8 +101,8 @@ function svDonut(parts) {
 const statusName = { recebido: "Recebido (líquido)", pendente: "Aguardando", devolvido: "Devolvido" };
 
 /* ---------- Painel ---------- */
-function salesDashEl(kind) {
-  const d = C.salesDash(charges, new Date(), kind), k = d.cards, box = el("div", { class: "sales-dash" });
+function salesDashEl(kind, src) {
+  const d = C.salesDash(src || charges, new Date(), kind), k = d.cards, box = el("div", { class: "sales-dash" });
   const card = (v, l) => el("div", { class: "stat" }, el("b", { text: v }), el("span", { text: l }));
   box.append(el("div", { class: "stats" }, card(String(k.n), "vendas"), card(fmtMoney(k.total), "vendido"), card(fmtMoney(k.liquido), "recebido (líquido)"), card(fmtMoney(k.pendente), "aguardando"), card(fmtMoney(k.ticket), "ticket médio"), card(fmtMoney(k.devolvido), "devolvido")));
   if (k.nCancel) box.append(el("p", { class: "hint", text: k.nCancel + " venda(s) cancelada(s)/substituída(s) fora das contas." }));
@@ -68,6 +121,7 @@ function salesCardEl(r, kind) {
   const btn = (txt, fn, primary) => el("button", { type: "button", class: "small" + (primary ? " primary" : ""), text: txt, onclick: fn });
   if (c) {
     if (r.status === "pendente" || r.status === "foto") acts.push(btn("Reabrir QR", () => { salesClose(); voceCur = c; openVoceQr(c); }));
+    if (r.status !== "cancelada") acts.push(btn("📎 Anexar foto", () => svAttach(c)));
     if (r.status !== "cancelada") acts.push(btn("WhatsApp", async () => { try { if (!(await recvGuard(c))) return; showWaPreview(waPreviewOpts(c)); } catch (e) { PeppeGuard.log("vendas:wa", e); toast("Não consegui abrir a mensagem."); } }));
     if (r.editable) acts.push(btn("Editar", () => salesEdit(c)), btn("Cancelar", () => salesCancel(c)));
     if (c.received && !c.cancelled && r.status !== "devolvida") acts.push(btn("Devolução", () => salesRefundOpen(c)));
@@ -79,15 +133,29 @@ function salesCardEl(r, kind) {
   if (r.phone) kids.push(el("div", { class: "hint", text: "📱 " + C.phoneMask(String(r.phone).replace(/\D/g, "")) }));
   if (r.refund > 0) kids.push(el("div", { class: "hint", text: "↩️ Devolvido " + fmtMoney(r.refund) + (r.reason ? " · " + r.reason : "") }));
   else if (r.status === "cancelada" && r.reason) kids.push(el("div", { class: "hint", text: r.reason }));
+  if (c && saleProofs(c).length) { const th = el("div", { class: "sv-thumbs" }); svThumbs(c, th); kids.push(th); }
   if (acts.length) kids.push(el("div", { class: "sale-acts" }, ...acts));
   return el("div", { class: "sale-card" + (r.status === "cancelada" || r.status === "devolvida" ? " dim" : "") }, ...kids);
 }
+/* Filtro coringa: cada palavra digitada precisa aparecer em algum campo da venda (código, vendedor, cliente, itens, telefone, valor, situação…). */
+const SALE_WORD = { recebida: "recebida recebido pago paga", pendente: "pendente aguardando", foto: "foto anexada comprovante aguardando pendente", cancelada: "cancelada", devolvida: "devolvida devolucao", devolvida_parcial: "devolucao parcial devolvida" };
+function salesHay(c) {
+  const st = C.saleStatus(c), itens = Array.isArray(c.rodada) ? c.rodada.map(i => i.qty + "x " + i.label).join(" ") : "", slug = String(c.code || "").split("-")[0];
+  return C.normTxt([c.code, slug, c.seller, c.client, c.desc, itens, c.obs, c.ref, String(c.phone || "").replace(/\D/g, ""), fmtMoney(c.amount), Number(c.amount).toFixed(2), SALE_WORD[st] || st].join(" "));
+}
+function salesFilterList() {
+  const terms = C.normTxt($("salesSearch").value).split(/\s+/).filter(Boolean);
+  return terms.length ? charges.filter(c => { const h = salesHay(c); return terms.every(x => h.includes(x)); }) : charges;
+}
 function salesRender() {
-  const kind = $("salesPeriod").value || "day", body = $("salesBody");
+  svRevoke();
+  const kind = $("salesPeriod").value || "day", body = $("salesBody"), src = salesFilterList(), filtering = src !== charges;
   $("salesTabList").setAttribute("aria-selected", String(salesTab === "list")); $("salesTabDash").setAttribute("aria-selected", String(salesTab === "dash"));
-  if (salesTab === "dash") { body.replaceChildren(salesDashEl(kind)); return; }
-  const rows = C.salesList(charges, new Date(), kind).rows;
-  body.replaceChildren(...(rows.length ? rows.map(r => salesCardEl(r, kind)) : [el("p", { class: "hint", text: "Nenhuma venda neste período." })]));
+  $("salesFound").textContent = "";
+  if (salesTab === "dash") { body.replaceChildren(salesDashEl(kind, src)); return; }
+  const rows = C.salesList(src, new Date(), kind).rows;
+  if (filtering) $("salesFound").textContent = rows.length + " venda(s) neste período para «" + $("salesSearch").value.trim() + "».";
+  body.replaceChildren(...(rows.length ? rows.map(r => salesCardEl(r, kind)) : [el("p", { class: "hint", text: filtering ? "Nenhuma venda com esse filtro neste período." : "Nenhuma venda neste período." })]));
 }
 
 /* ---------- Ações ---------- */
@@ -98,7 +166,7 @@ async function salesEdit(c) {
   voceCart = its.length ? its.map((i, k) => adj(i) ? { key: "adj", label: i.label, price: Number(i.price), qty: 1, adj: true, pct: null } : { key: "e" + k + "-" + String(i.label).toLowerCase().replace(/[^a-z0-9]+/g, ""), label: i.label, price: Number(i.price), qty: Math.max(1, Number(i.qty) | 0) })
     : [{ key: "e0", label: c.desc || "Valor", price: Number(c.amount), qty: 1 }];
   voceNotes = c.obs ? String(c.obs).split("\n").filter(Boolean) : []; voceNotesWa = c.obsWa === true;
-  voceWaDigits = String(c.phone || "").replace(/\D/g, ""); $("voceWaNum").value = voceWaDigits ? C.phoneMask(voceWaDigits) : "";
+  voceWaPick(String(c.phone || "").replace(/\D/g, ""), c.client || "");
   voceEditing = c.id; voceUndo = []; voceMode = "cart"; jset("peppe-voce-modo", "cart"); voceFocus = settings.cartFocus !== false; voceTool = "";
   salesClose(); await go("voce"); renderVoce();
 }
@@ -125,9 +193,17 @@ function salesRefundSave() {
 PeppeGuard.step("vendas#1", () => {
   $("salesClose").onclick = salesClose; $("salesModal").addEventListener("click", e => { if (e.target === $("salesModal")) salesClose(); });
   $("salesTabList").onclick = () => { salesTab = "list"; salesRender(); }; $("salesTabDash").onclick = () => { salesTab = "dash"; salesRender(); };
-  $("salesPeriod").onchange = salesRender;
+  $("salesPeriod").onchange = salesRender; $("salesSearch").oninput = salesRender;
+  $("svPhotoClose").onclick = svPhotoClose; $("svPhotoModal").addEventListener("click", e => { if (e.target === $("svPhotoModal")) svPhotoClose(); });
+  $("svPrev").onclick = () => { svView.i--; svPhotoShow(); }; $("svNext").onclick = () => { svView.i++; svPhotoShow(); };
+  $("svPhotoAdd").onclick = () => { if (svView.c) svAttach(svView.c); };
+  $("svPhotoOpen").onclick = () => { if (svView.url) openUrl(svView.url); };
+  $("svPhotoDel").onclick = async () => { const c = svView.c, p = c && saleProofs(c)[svView.i]; if (!p) return; await proofDelete(p); if (svView.c === c) { svView.i = Math.max(0, svView.i - 1); svPhotoShow(); } salesRender(); };
+  $("svFile").onchange = () => { const fs = [...($("svFile").files || [])], c = svAttachTo; $("svFile").value = ""; if (c && fs.length) svAddFiles(c, fs); };
   $("refundClose").onclick = salesRefundClose; $("refundCancel").onclick = salesRefundClose; $("refundOk").onclick = salesRefundSave;
   $("refundAmount").oninput = e => { e.target.value = C.moneyMask(e.target.value.replace(/\D/g, "")); };
   $("refundModal").addEventListener("click", e => { if (e.target === $("refundModal")) salesRefundClose(); });
-  document.addEventListener("keydown", e => { if (e.key !== "Escape") return; if (!$("refundModal").classList.contains("hidden")) salesRefundClose(); else if (!$("salesModal").classList.contains("hidden")) salesClose(); });
+  document.addEventListener("keydown", e => {
+    if (!$("svPhotoModal").classList.contains("hidden")) { if (e.key === "Escape") svPhotoClose(); else if (e.key === "ArrowLeft" && !$("svPrev").disabled) $("svPrev").click(); else if (e.key === "ArrowRight" && !$("svNext").disabled) $("svNext").click(); return; }
+    if (e.key !== "Escape") return; if (!$("refundModal").classList.contains("hidden")) salesRefundClose(); else if (!$("salesModal").classList.contains("hidden")) salesClose(); });
 });

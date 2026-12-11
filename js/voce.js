@@ -52,10 +52,10 @@ function voceAdjSet(sign, mode, val, lab) {
   if (voceCartSum() <= 0) { voceCart = voceCart.filter(x => !x.adj); toast("O desconto não pode zerar a conta."); renderVoce(); return false; }
   voceUndo = []; renderVoce(); return true;
 }
-let voceWaDigits = "";
+let voceWaDigits = "", voceWaName = "";
 function voceWaRecentRender() {
   const box = $("voceWaRecent"), list = Array.isArray(settings.waRecent) ? settings.waRecent : [];
-  box.replaceChildren(...list.map(n => el("button", { type: "button", class: "small", text: C.phoneMask(n), onclick: () => { $("voceWaNum").value = C.phoneMask(n); voceWaDigits = n; } })));
+  box.replaceChildren(...list.map(n => el("button", { type: "button", class: "small", text: C.phoneMask(n), onclick: () => voceWaPick(n, (clientsByNum(n)[0] || {}).name || "") })));
 }
 function voceWaRemember(n) { if (!C.waPhone(n)) return; const l = (Array.isArray(settings.waRecent) ? settings.waRecent : []).filter(x => x !== n); l.unshift(n); settings.waRecent = l.slice(0, 5); saveSettings(); }
 let voceNotes = [], voceNotesWa = false;   // memória de cálculo da venda atual (vira observação da cobrança)
@@ -129,13 +129,13 @@ function renderVoce() {
   $("voceNeedPix").classList.toggle("hidden", !!prof);
   $("voceBiz").textContent = (settings.biz && settings.biz.name) || "";
   voceBtns.forEach(b => {
-    const card = el("button", { class: "voce-btn", type: "button", onclick: () => voceTap(b) },
+    const card = el("button", { class: "voce-btn", type: "button", title: b.label + " · " + (b.amount ? fmtMoney(b.amount) : t("voce_free")), onclick: () => voceTap(b) },
       el("span", { class: "voce-l", text: b.label }), el("span", { class: "voce-v", text: b.amount ? fmtMoney(b.amount) : t("voce_free") }));
     const inCart = voceCart.find(x => x.key === b.id); if (voceMode === "cart" && inCart) card.append(el("span", { class: "voce-n", text: String(inCart.qty) }));
     if (voceEdit) card.append(el("span", { class: "voce-x", role: "button", "aria-label": t("ch_del"), text: "✕", onclick: e => { e.stopPropagation(); voceBtns = voceBtns.filter(x => x !== b); saveVoce(); renderVoce(); } }));
     grid.append(card);
   });
-  if (typeof lojaQuickSell === "function") store.products.filter(p => p.quick && !p.off).slice(0, 24).forEach(p => grid.append(el("button", { class: "voce-btn", type: "button", onclick: () => { if (!voceEdit) lojaQuickSell(p); } },
+  if (typeof lojaQuickSell === "function") store.products.filter(p => p.quick && !p.off).slice(0, 24).forEach(p => grid.append(el("button", { class: "voce-btn", type: "button", title: p.name + " · " + (p.price ? fmtMoney(p.price) : t("voce_free")), onclick: () => { if (!voceEdit) lojaQuickSell(p); } },
     prodThumb(p), el("span", { class: "voce-l", text: p.name }), el("span", { class: "voce-v", text: p.price ? fmtMoney(p.price) : t("voce_free") }))));
   if (voceBtns.length < VOCE_MAX) grid.append(el("button", { class: "voce-btn voce-add", type: "button", onclick: () => voceTap({ id: "free", label: t("voce_free_btn"), amount: 0, desc: "" }) },
     el("span", { class: "voce-l", text: "＋" }), el("span", { class: "voce-v", text: t("voce_free_btn") })));
@@ -171,14 +171,16 @@ function voceCharge(b, amount) {
     made.rodada = (b.items || [{ label: b.label || b.desc || "Venda", qty: 1, price: amount }]).map(i => ({ label: String(i.label || "").slice(0, 24), qty: Math.max(1, i.qty | 0), price: Number(i.price) || 0 })).slice(0, 24);
     if (typeof syncEmit === "function") syncEmit("rodada", { chargeId: made.id, code: made.code || "", total: made.amount, items: made.rodada, seller: (typeof sellerName === "function" ? sellerName() : "") });
   } catch (e) { PeppeGuard.log("voce:rodada", e); }
+  if (voceWaName.trim()) { made.client = voceWaName.replace(/\s+/g, " ").trim().slice(0, 40); made.dirty = true; }
   if (b.obs && b.obs.length) { made.obs = b.obs.join("\n").slice(0, 400); made.obsWa = b.obsWa === true; made.dirty = true; }
   saveCharges();
   voceCur = made; $("voceFreeBox").classList.add("hidden");
   openVoceQr(made);
   if (voceWaDigits && C.waPhone(voceWaDigits)) {   // «＋ Opções»: o cliente não está nos contatos → abre a mensagem já para o número digitado
-    const num = voceWaDigits; voceWaRemember(num); voceWaDigits = ""; $("voceWaNum").value = ""; voceWaRecentRender();
+    const num = voceWaDigits, nm = voceWaName; voceWaRemember(num); voceWaPick("", ""); voceWaRecentRender();
     try { showWaPreview(Object.assign(waPreviewOpts(made), { phone: num })); } catch (e) { PeppeGuard.log("voce:wa", e); }
-  }
+    voceClientAfter(nm, num);
+  } else if (voceWaName) voceWaPick("", "");
   return true;
 }
 function openVoceQr(c) {
@@ -222,7 +224,6 @@ PeppeGuard.step("voce#1", () => {
   $("voceToolWa").onclick = toolToggle("wa"); $("voceToolAdj").onclick = toolToggle("adj");
   $("voceToolCalc").onclick = () => calcOpen(); $("voceToolSales").onclick = () => { if (typeof salesOpen === "function") salesOpen("list"); };
   $("voceWaNum").oninput = e => { const d = e.target.value.replace(/\D/g, ""); voceWaDigits = d; e.target.value = C.phoneMask(d); };
-  $("voceWaClear").onclick = () => { voceWaDigits = ""; $("voceWaNum").value = ""; };
   document.querySelectorAll("[data-adjc]").forEach(b => b.onclick = () => { const [sg, m] = b.dataset.adjc; const raw = Number(String($("voceAdjVal").value).replace(/[^\d,.]/g, "").replace(",", ".")); if (voceAdjSet(sg === "-" ? -1 : 1, m, raw)) $("voceAdjVal").value = ""; });
   voceAdjPresetsRender();
   $("calcClose").onclick = calcClose;

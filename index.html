@@ -251,7 +251,7 @@
     </div></div>
   <p class="hint" id="voceBiz"></p>
   <div id="voceQuick">
-  <div id="voceFocusBar" class="voce-focus-bar"><b>🛒 Somar vários</b><span class="grow"></span><span id="voceFocusTot" class="voce-focus-tot"></span><button id="voceFocusQty" type="button" class="small" aria-pressed="false">×N</button><button id="voceFocusMenu" type="button" class="small voce-menu-btn" aria-haspopup="true" aria-expanded="false" aria-label="Configurações rápidas">⋮</button><button id="voceFocusExit" type="button" class="small" aria-label="Sair da tela cheia">✕</button></div>
+  <div id="voceFocusBar" class="voce-focus-bar"><b>🛒 Somar vários</b><span class="grow"></span><span id="voceFocusTot" class="voce-focus-tot"></span><button id="voceFocusQty" type="button" class="small" aria-pressed="false" data-i18n-label="tt_qty">×N</button><button id="voceFocusMenu" type="button" class="small voce-menu-btn" aria-haspopup="true" aria-expanded="false" data-i18n-label="tt_menu">⋮</button><button id="voceFocusExit" type="button" class="small" data-i18n-label="tt_exit">✕</button></div>
   <div class="actions"><button id="voceEditBtn" class="small" type="button"></button></div>
   <p class="hint" data-i18n="voce_hint"></p>
   <div id="voceNeedPix" class="warn hidden" data-i18n="voce_need_pix"></div>
@@ -262,15 +262,18 @@
   <div id="voceMulti" class="row hidden" style="gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center"></div>
   <div id="voceCartBox" class="voce-cart hidden"></div>
   <div id="voceTools" class="voce-tools hidden" role="toolbar" aria-label="Ferramentas da venda">
-    <button id="voceToolWa" type="button" class="tool" aria-expanded="false" aria-label="WhatsApp do cliente"><span class="ti">📱</span><span class="tb" id="voceBadgeWa"></span></button>
-    <button id="voceToolAdj" type="button" class="tool" aria-expanded="false" aria-label="Desconto ou acréscimo"><span class="ti">🏷️</span><span class="tb" id="voceBadgeAdj"></span></button>
-    <button id="voceToolCalc" type="button" class="tool" aria-label="Calculadora"><span class="ti">🧮</span><span class="tb" id="voceBadgeCalc"></span></button>
-    <button id="voceToolSales" type="button" class="tool" aria-label="Vendas e painel"><span class="ti">🧾</span><span class="tb"></span></button>
-    <button id="voceToolMenu" type="button" class="tool voce-menu-btn" aria-haspopup="true" aria-expanded="false" aria-label="Configurações rápidas"><span class="ti">⋮</span><span class="tb"></span></button>
+    <button id="voceToolWa" type="button" class="tool" aria-expanded="false" data-i18n-label="tt_wa"><span class="ti">📱</span><span class="tb" id="voceBadgeWa"></span></button>
+    <button id="voceToolAdj" type="button" class="tool" aria-expanded="false" data-i18n-label="tt_adj"><span class="ti">🏷️</span><span class="tb" id="voceBadgeAdj"></span></button>
+    <button id="voceToolCalc" type="button" class="tool" data-i18n-label="tt_calc"><span class="ti">🧮</span><span class="tb" id="voceBadgeCalc"></span></button>
+    <button id="voceToolSales" type="button" class="tool" data-i18n-label="tt_sales"><span class="ti">🧾</span><span class="tb"></span></button>
+    <button id="voceToolMenu" type="button" class="tool voce-menu-btn" aria-haspopup="true" aria-expanded="false" data-i18n-label="tt_menu"><span class="ti">⋮</span><span class="tb"></span></button>
   </div>
   <div id="voceOpt" class="voce-opt hidden" role="region" aria-label="Opções da venda">
     <div id="voceOptWa" class="hidden"><b>📱 Enviar a cobrança por WhatsApp</b>
       <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><input id="voceWaNum" type="tel" inputmode="tel" autocomplete="off" placeholder="(14) 99999-0000" aria-label="WhatsApp do cliente" style="flex:1;min-width:160px"><button id="voceWaClear" type="button" class="small">Limpar</button></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><input id="voceWaName" type="text" maxlength="40" autocomplete="off" data-i18n-ph="cl_wa_name_ph" data-i18n-label="cl_wa_name_lbl" style="flex:1;min-width:160px"><button id="voceWaSave" type="button" class="small" disabled data-i18n="cl_wa_save"></button><button id="voceWaList" type="button" class="small" aria-expanded="false" aria-controls="voceWaClients" data-i18n="cl_wa_list"></button></div>
+      <p id="voceWaKnown" class="hint" role="status" aria-live="polite" style="margin:4px 0 0"></p>
+      <div id="voceWaClients" class="hidden" style="margin-top:6px"><input id="voceWaFind" type="search" autocomplete="off" spellcheck="false" data-i18n-ph="cl_wa_find_ph" data-i18n-label="cl_wa_find_lbl"><div id="voceWaClientList" class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px;max-height:180px;overflow:auto"></div></div>
       <div id="voceWaRecent" class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"></div>
       <p class="hint" id="voceWaHint">Ao tocar em «Cobrar», a mensagem já abre para este número (vale só para esta venda). Vazio = número padrão das Configurações.</p></div>
     <div id="voceOptAdj" class="hidden"><b>🏷️ Desconto ou acréscimo</b>
@@ -810,12 +813,24 @@
     <div class="history-head sales-head"><h2 id="salesTitle" style="margin:0">🧾 Vendas</h2><button id="salesClose" class="small" type="button" aria-label="Fechar" style="width:auto;flex:none">✕</button></div>
     <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
       <div class="seg" role="tablist" aria-label="Visão"><button id="salesTabList" type="button" role="tab" aria-selected="true">Vendas</button><button id="salesTabDash" type="button" role="tab" aria-selected="false">Painel</button></div>
-      <select id="salesPeriod" aria-label="Período"><option value="day">Hoje</option><option value="week">7 dias</option><option value="month">Mês</option></select>
+      <select id="salesPeriod" aria-label="Período" title="Período"><option value="day">Hoje</option><option value="week">7 dias</option><option value="month">Mês</option></select>
     </div>
+    <div class="field sales-find"><input id="salesSearch" type="search" autocomplete="off" spellcheck="false" placeholder="🔎 Filtrar: vendedor, item, cliente, código, valor, situação…" aria-label="Filtrar vendas por qualquer texto (vendedor, item, cliente, código, valor, situação)" title="Filtro coringa: digite uma ou mais palavras (ex.: ana pago 25)"><p id="salesFound" class="hint" role="status" aria-live="polite" style="margin:2px 0 0"></p></div>
     <div id="salesBody" class="sales-body"></div>
     <p class="hint">Lista gerencial deste aparelho, não é documento fiscal. «Recebido» só vale depois de conferir no extrato do banco. O app não devolve dinheiro: faça o estorno no banco e registre aqui.</p>
   </div>
 </div>
+<div id="svPhotoModal" class="modal hidden" style="z-index:90" role="dialog" aria-modal="true" aria-labelledby="svPhotoTitle">
+  <div class="modal-card">
+    <div class="history-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="svPhotoTitle" style="margin:0;font-size:1.05rem">Fotos da venda</h2><button id="svPhotoClose" class="small" type="button" aria-label="Fechar" style="width:auto;flex:none">✕</button></div>
+    <div id="svPhotoStage" class="sv-stage"></div>
+    <p id="svPhotoInfo" class="hint" role="status" aria-live="polite"></p>
+    <div class="actions"><button id="svPrev" type="button">‹ Anterior</button><button id="svNext" type="button">Próxima ›</button></div>
+    <div class="actions"><button id="svPhotoAdd" type="button" class="primary">📎 Anexar outra foto</button><button id="svPhotoOpen" type="button">Abrir em outra aba</button><button id="svPhotoDel" type="button" aria-label="Remover esta foto">🗑 Remover</button></div>
+    <p class="hint">Anexar foto só guarda mais uma evidência nesta venda. Não muda valor, itens nem se foi paga.</p>
+  </div>
+</div>
+<input id="svFile" type="file" accept="image/*,application/pdf" multiple hidden>
 <div id="refundModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="refundTitle">
   <div class="modal-card">
     <div class="history-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="refundTitle" style="margin:0">Devolução</h2><button id="refundClose" class="small" type="button" aria-label="Fechar" style="width:auto;flex:none">✕</button></div>
@@ -964,6 +979,7 @@
 <script src="js/clients.js"></script>
 <script src="js/recurring.js"></script>
 <script src="js/voce.js"></script>
+<script src="js/voceclientes.js"></script>
 <script src="js/vendas.js"></script>
 <script src="js/loja.js"></script>
 <script src="js/sync.js"></script>

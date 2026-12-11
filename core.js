@@ -659,7 +659,7 @@
       code: /^[A-Z0-9]{2,4}-\d{4}-\d{3,4}$/.test(String(o.code || "")) ? String(o.code) : "",
       expiresAt: [6, 12, 24].includes(Number(o.validityHours)) ? new Date(n.getTime() + Number(o.validityHours) * 3600000).toISOString() : "",
       payload: String(o.payload || ""),
-      obs: String(o.obs || "").slice(0, 400), obsWa: o.obsWa === true,
+      obs: String(o.obs || "").slice(0, 400), obsWa: o.obsWa === true, seller: String(o.seller || "").replace(/\s+/g, " ").trim().slice(0, 30),
       received: false, receivedAt: ""
     };
   }
