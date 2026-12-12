@@ -17,7 +17,7 @@ const rawGet = k => { try { return localStorage.getItem(k); } catch { return nul
 const rawSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
 const jget = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const DEFAULTS = { bank: "", batchMode: false, voice: true, rate: 0.92, beep: true, vibrate: true, autoOpen: false, autoLookup: false, guide: true, photoCoach: true, payeeStrict: false, proofQuick: true, proofExpert: true, payeeAliases: "", cartFocus: true, keepAwake: true, divAlert: true, hideQty: true, hideDirect: false, soloVoce: false, waItems: true, waMode: "", publicUrl: "", adjPresets: "", waObs: false, saleCode: true, seller: "", waDefault: "", speakLevel: "short", bankOpen: "copy", mode: "all", continuous: false, voices: {}, pixQuick: true, pixValidity: "", cloudFull: false, biz: {} };
+const DEFAULTS = { bank: "", batchMode: false, voice: true, rate: 0.92, beep: true, vibrate: true, autoOpen: false, autoLookup: false, guide: true, photoCoach: true, payeeStrict: false, proofQuick: true, proofExpert: true, payeeAliases: "", payCash: false, payCard: false, cardPhoto: true, cartFocus: true, keepAwake: true, divAlert: true, hideQty: true, hideDirect: false, soloVoce: false, waItems: true, waMode: "", publicUrl: "", adjPresets: "", waObs: false, saleCode: true, seller: "", waDefault: "", speakLevel: "short", bankOpen: "copy", mode: "all", continuous: false, voices: {}, pixQuick: true, pixValidity: "", cloudFull: false, biz: {} };
 let settings = Object.assign({}, DEFAULTS, jget("peppe-settings", {}));
 PeppeGuard.step("base#1", () => {
 if (!settings.voices || typeof settings.voices !== "object") settings.voices = {};
@@ -57,7 +57,7 @@ async function atualizarApp() {
   try { if (window.caches) for (const k of await caches.keys()) if (k !== "peppe-auth") await caches.delete(k); } catch { /* sem cache */ }
   const u = new URL(location.href); u.searchParams.delete("atualizar"); u.searchParams.set("v", Date.now().toString(36)); location.replace(u.toString());
 }
-const APP_VERSION = "6.88.2";
+const APP_VERSION = "6.88.3";
 function loadExpected() {
   const e = jget("peppe-expected", null), out = { items: [] };
   if (e && Array.isArray(e.items)) e.items.slice(0, C.INV_CAP).forEach(x => {

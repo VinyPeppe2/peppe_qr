@@ -699,6 +699,14 @@
       <p class="hint" data-i18n="set_payeestrict_desc"></p>
     </div>
     <div class="set-item">
+      <h3 style="margin:0 0 4px" data-i18n="rc_set_title"></h3>
+      <p class="hint" data-i18n="rc_set_desc"></p>
+      <label class="check"><input type="checkbox" id="setPayCash"><span data-i18n="rc_set_cash"></span></label>
+      <label class="check"><input type="checkbox" id="setPayCard"><span data-i18n="rc_set_card"></span></label>
+      <label class="check"><input type="checkbox" id="setCardPhoto"><span data-i18n="rc_set_photo"></span></label>
+      <p class="hint" data-i18n="rc_set_photo_desc"></p>
+    </div>
+    <div class="set-item">
       <h3 data-i18n="inst_title"></h3>
       <p class="hint" data-i18n="inst_desc"></p>
       <div class="row"><button id="installBtn2" class="primary" data-i18n="install"></button></div>
@@ -865,6 +873,30 @@
     <div class="actions"><button id="pvShare" type="button" class="hidden" data-i18n="pv_share"></button><button id="pvCopy" type="button" data-i18n="copy"></button><button id="pvSend" class="primary" type="button" data-i18n="pv_send"></button></div>
   </div>
 </div>
+<div id="cashModal" class="modal hidden" style="z-index:88" role="dialog" aria-modal="true" aria-labelledby="cashT">
+  <div class="modal-card">
+    <div class="history-head"><h2 id="cashT" style="margin:0" data-i18n="rc_cash_title"></h2><button id="cashClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
+    <p class="hint" data-i18n="rc_total"></p><p id="cashTotal" class="rc-big"></p>
+    <label for="cashGiven" class="hint" data-i18n="rc_given"></label>
+    <input id="cashGiven" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00">
+    <div id="cashQuick" class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0"></div>
+    <p id="cashChange" class="rc-big" role="status" aria-live="polite"></p>
+    <div class="actions"><button id="cashOk" class="primary" type="button" disabled data-i18n="rc_cash_ok"></button></div>
+  </div>
+</div>
+<div id="cardModal" class="modal hidden" style="z-index:88" role="dialog" aria-modal="true" aria-labelledby="cardT">
+  <div class="modal-card">
+    <div class="history-head"><h2 id="cardT" style="margin:0" data-i18n="rc_card_title"></h2><button id="cardClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
+    <p class="hint" data-i18n="rc_total"></p><p id="cardTotal" class="rc-big"></p>
+    <label for="cardMode" class="hint" data-i18n="rc_mode"></label>
+    <select id="cardMode"><option value="debito" data-i18n="rc_mode_debito"></option><option value="credito" data-i18n="rc_mode_credito"></option><option value="parcelado" data-i18n="rc_mode_parcelado"></option></select>
+    <div id="cardNWrap" class="hidden"><label for="cardN" class="hint" data-i18n="rc_n"></label><input id="cardN" type="number" min="2" max="12" value="2" inputmode="numeric"></div>
+    <p class="hint" data-i18n="rc_photo_hint"></p>
+    <input id="cardFile" type="file" accept="image/*,application/pdf" capture="environment" class="hidden">
+    <div class="row" style="gap:8px;align-items:center"><button id="cardFileBtn" type="button" data-i18n="rc_photo_btn"></button><span id="cardPrev" class="hint"></span></div>
+    <div class="actions"><button id="cardOk" class="primary" type="button" data-i18n="rc_card_ok"></button></div>
+  </div>
+</div>
 <div id="pvPhoneModal" class="modal hidden" style="z-index:86" role="dialog" aria-modal="true" aria-labelledby="pvPhT">
   <div class="modal-card">
     <div class="history-head"><h2 id="pvPhT" style="margin:0" data-i18n="pv_ph_title"></h2><button id="pvPhClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
@@ -899,6 +931,7 @@
     <p id="voceQrTo" class="voce-qto"></p>
     <p id="voceQrValid" class="hint"></p>
     <div class="actions"><button id="voceQrPaid" class="primary" type="button"></button><button id="voceQrWa" type="button" data-i18n="voce_wa"></button><button id="voceQrProof" type="button" data-i18n="pr_btn_short"></button><button id="voceQrCam" type="button" data-i18n="pr_cam_short"></button><button id="voceQrClose" type="button" data-i18n="rev_close"></button></div>
+    <div id="voceQrOther" class="actions hidden"><button id="voceQrCash" type="button" class="hidden" data-i18n="rc_btn_cash"></button><button id="voceQrCard" type="button" class="hidden" data-i18n="rc_btn_card"></button></div>
     <p id="voceQrNote" class="hint"></p>
   </div>
 </div>
@@ -1003,6 +1036,7 @@
 <script src="js/voce.js"></script>
 <script src="js/voceclientes.js"></script>
 <script src="js/rascunho.js"></script>
+<script src="js/recebimento.js"></script>
 <script src="js/vendas.js"></script>
 <script src="js/loja.js"></script>
 <script src="js/sync.js"></script>

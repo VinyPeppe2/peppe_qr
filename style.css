@@ -645,3 +645,5 @@ html.boot-solo #page-voce.hidden{display:block!important}
 
 .pv-coderow{display:flex;align-items:center;gap:8px;margin:6px 0}.pv-coderow .hint{margin:0}
 .pv-coderow .grow{flex:1}
+
+.rc-big{font-size:1.7em;font-weight:800;margin:2px 0 8px}.rc-big.rc-bad{color:#b3261e}#cardPrev.rc-ok{color:var(--accent,#0a7d52);font-weight:700}
