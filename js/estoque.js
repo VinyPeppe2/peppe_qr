@@ -43,7 +43,7 @@ const stockBand = r => r <= 0 ? 3 : r <= 0.1 ? 2 : r <= 0.2 ? 1 : r <= 0.5 ? 0 :
 function stockAlert(k, before, after) {
   const mode = settings.stockAlert || "faixas"; if (mode === "off") return;
   const base = Math.max(1, stockBase(k)), name = stockLabel(k);
-  const msg = after <= 0 ? t("st_alert_out", { n: name }) : t("st_alert_left", { n: name, q: String(after), p: String(Math.round(after / base * 100)) });
+  const msg = after <= 0 ? t("stk_alert_out", { n: name }) : t("stk_alert_left", { n: name, q: String(after), p: String(Math.round(after / base * 100)) });
   if (mode === "cada" || stockBand(after / base) > stockBand(before / base)) toast((after <= 0 ? "🚫 " : "⚠️ ") + msg, 7000);
 }
 
@@ -65,39 +65,61 @@ function stockSale(c, items, promoLines) {
 async function promoReached(p) {   // a promoção bateu na reserva (80%): você decide liberar o resto ou parar
   if (!p || !(p.qty > 0) || p.release || p.asked || promoUsed(p.id) < promoCap(p) || promoCap(p) >= p.qty) return;
   p.asked = true; savePromos();
-  if (await uiConfirm(t("st_reserve_ask", { n: stockLabel(p.key), u: String(promoUsed(p.id)), q: String(p.qty), r: String(p.qty - promoCap(p)) }), { ok: t("st_reserve_ok"), cancel: t("st_reserve_no") })) { p.release = true; savePromos(); renderVoce(); if (typeof auditLog === "function") auditLog("promo_release", { id: p.id }, stockLabel(p.key).slice(0, 40)); }
+  if (await uiConfirm(t("stk_reserve_ask", { n: stockLabel(p.key), u: String(promoUsed(p.id)), q: String(p.qty), r: String(p.qty - promoCap(p)) }), { ok: t("stk_reserve_ok"), cancel: t("stk_reserve_no") })) { p.release = true; savePromos(); renderVoce(); if (typeof auditLog === "function") auditLog("promo_release", { id: p.id }, stockLabel(p.key).slice(0, 40)); }
+}
+
+/* Avisa JÁ na conta (não só na hora de pagar) quando o pedido passa do estoque */
+const stockNoticed = new Set();
+function stockCartNotice() {
+  if (!stockOn()) return;
+  if (!voceCart.length) { stockNoticed.clear(); return; }
+  voceCart.filter(i => !i.adj && !i.promo && stockCtl(i.key)).forEach(i => {
+    const bal = stockBal(i.key), tag = i.key + "|" + i.qty + "|" + bal; if (i.qty <= bal || stockNoticed.has(tag)) return; stockNoticed.add(tag);
+    toast("⚠️ " + (stockBase(i.key) === 0 ? t("stk_cart_noinit", { n: i.label }) : t("stk_cart_short", { n: i.label, b: String(Math.max(0, bal)), q: String(i.qty) })), 7000);
+  });
 }
 
 /* ---------- janela de estoque ---------- */
 function stockRender() {
   const body = $("stockBody"), items = voceBtns.filter(b => b.amount > 0);
-  $("stockOffNote").classList.toggle("hidden", stockOn());
+  $("stockOffNote").classList.toggle("hidden", stockOn()); $("stockOnSw").checked = stockOn();
   if (!items.length) { body.replaceChildren(el("p", { class: "hint", text: t("pm_noitems") })); return; }
   body.replaceChildren(el("div", { class: "promo-wrap" }, el("table", { class: "promo-tb" },
-    el("thead", {}, el("tr", {}, ...["st_c_ctl", "pm_c_item", "st_c_bal", ""].map(k => el("th", { text: k ? t(k) : "" })))),
+    el("thead", {}, el("tr", {}, ...["stk_c_ctl", "pm_c_item", "stk_c_bal", ""].map(k => el("th", { text: k ? t(k) : "" })))),
     el("tbody", {}, ...items.map(b => {
-      const on = el("input", { type: "checkbox", "aria-label": t("st_c_ctl") + ": " + b.label }); on.checked = stock.on[b.id] === true;
-      on.onchange = () => { if (on.checked) stock.on[b.id] = true; else delete stock.on[b.id]; saveStock(); stockRender(); };
+      const on = el("input", { type: "checkbox", "aria-label": t("stk_c_ctl") + ": " + b.label }); on.checked = stock.on[b.id] === true;
+      on.onchange = async () => {
+        if (!on.checked) { delete stock.on[b.id]; saveStock(); stockRender(); return; }
+        const v = await uiPrompt(t("stk_init_ask", { n: b.label }), "0", { inputmode: "numeric" });   // sem saldo inicial o estoque nasce negativo: pergunta já ao ligar
+        const n = v === null || v === undefined ? null : Math.round(Number(String(v).replace(",", ".")));
+        if (n === null || !Number.isFinite(n) || n < 0) { if (n !== null) toast(t("stk_bad")); stockRender(); return; }
+        stock.on[b.id] = true; if (n > 0) stockMove(b.id, n, "entrada", "saldo inicial"); saveStock();
+        if (!stockOn()) { settings.stockOn = true; saveSettings(); $("setStockOn").checked = true; toast(t("stk_auto_on")); }
+        stockRender();
+      };
       const bal = stock.on[b.id] ? stockBal(b.id) : null, base = Math.max(1, stockBase(b.id));
       const num = async (msg, def) => { const v = await uiPrompt(msg, def); if (v === null || v === undefined) return null; const n = Math.round(Number(String(v).replace(",", "."))); return Number.isFinite(n) ? n : null; };
       const act = [
-        ["➕", "st_in", async () => { const n = await num(t("st_in_ask", { n: b.label }), "1"); if (n > 0) { stockMove(b.id, n, "entrada", "entrada"); stockRender(); } else if (n !== null) toast(t("st_bad")); }],
-        ["✏️", "st_count", async () => { const n = await num(t("st_count_ask", { n: b.label, q: String(bal) }), String(bal)); if (n !== null && n >= 0) { if (n !== bal) stockMove(b.id, n - bal, "ajuste", "contagem " + n); stockRender(); } else if (n !== null) toast(t("st_bad")); }],
-        ["🗑", "st_loss", async () => { const n = await num(t("st_loss_ask", { n: b.label }), "1"); if (n > 0) { stockMove(b.id, -n, "perda", "perda/quebra"); stockRender(); } else if (n !== null) toast(t("st_bad")); }]
+        ["➕", "stk_in", async () => { const n = await num(t("stk_in_ask", { n: b.label }), "1"); if (n > 0) { stockMove(b.id, n, "entrada", "entrada"); stockRender(); } else if (n !== null) toast(t("stk_bad")); }],
+        ["✏️", "stk_count", async () => { const n = await num(t("stk_count_ask", { n: b.label, q: String(bal) }), String(bal)); if (n !== null && n >= 0) { if (n !== bal) stockMove(b.id, n - bal, "ajuste", "contagem " + n); stockRender(); } else if (n !== null) toast(t("stk_bad")); }],
+        ["🗑", "stk_loss", async () => { const n = await num(t("stk_loss_ask", { n: b.label }), "1"); if (n > 0) { stockMove(b.id, -n, "perda", "perda/quebra"); stockRender(); } else if (n !== null) toast(t("stk_bad")); }]
       ].map(([ico, k, fn]) => el("button", { type: "button", class: "small", text: ico, title: t(k), "aria-label": t(k) + ": " + b.label, disabled: !stock.on[b.id], onclick: fn }));
-      return el("tr", {}, el("td", {}, on), el("td", { text: b.label }), el("td", { class: "promo-d", text: bal === null ? "—" : String(bal) + (bal !== null && base > 1 ? " (" + Math.round(Math.max(0, bal) / base * 100) + "%)" : "") }), el("td", { class: "promo-d" }, ...act));
+      return el("tr", {}, el("td", {}, on), el("td", { text: b.label }), el("td", { class: "promo-d", text: bal === null ? "—" : String(bal) + (bal !== null && base > 1 && bal >= 0 ? " (" + Math.round(Math.max(0, bal) / base * 100) + "%)" : ""), style: bal !== null && bal < 0 ? "color:#b3261e;font-weight:700" : null }), el("td", { class: "promo-d" }, ...act));
     })))));
+  $("stockNeg").classList.toggle("hidden", !items.some(b => stock.on[b.id] && stockBal(b.id) < 0));
   const last = stock.mv.slice(-12).reverse();
-  $("stockHist").replaceChildren(...(last.length ? [el("p", { class: "hint", style: "font-weight:700;margin:8px 0 2px", text: t("st_hist") })] : []), ...last.map(m => el("div", { class: "hint", text: fmtDateTime(m.ts) + " · " + stockLabel(m.k) + " · " + (m.q > 0 ? "+" : "") + m.q + " · " + t("st_why_" + m.why) })));
+  $("stockHist").replaceChildren(...(last.length ? [el("p", { class: "hint", style: "font-weight:700;margin:8px 0 2px", text: t("stk_hist") })] : []), ...last.map(m => el("div", { class: "hint", text: fmtDateTime(m.ts) + " · " + stockLabel(m.k) + " · " + (m.q > 0 ? "+" : "") + m.q + " · " + t("stk_why_" + m.why) })));
 }
 function stockOpen() { stockRender(); $("stockModal").classList.remove("hidden"); }
 
 PeppeGuard.step("estoque#1", () => {
   $("voceMenuStock").onclick = () => { $("voceMenu").classList.add("hidden"); stockOpen(); };
   $("setStockOpen").onclick = stockOpen; $("stockClose").onclick = () => $("stockModal").classList.add("hidden");
+  $("stockDone").onclick = () => { $("stockModal").classList.add("hidden"); toast(t("pm_saved")); };
+  $("stockOnSw").onchange = e => { settings.stockOn = e.target.checked; saveSettings(); $("setStockOn").checked = e.target.checked; stockRender(); };
   $("stockModal").addEventListener("click", e => { if (e.target === $("stockModal")) $("stockModal").classList.add("hidden"); });
   $("setStockOn").checked = settings.stockOn === true; $("setStockAlert").value = settings.stockAlert || "faixas"; $("setPromoReserve").value = String(promoReserve());
-  $("setStockOn").onchange = e => { settings.stockOn = e.target.checked; saveSettings(); };
+  $("setStockOn").onchange = e => { settings.stockOn = e.target.checked; saveSettings(); $("stockOnSw").checked = e.target.checked; };
   $("setStockAlert").onchange = e => { settings.stockAlert = ["faixas", "cada", "off"].includes(e.target.value) ? e.target.value : "faixas"; saveSettings(); };
   $("setPromoReserve").onchange = e => { const v = Math.max(50, Math.min(100, Math.round(Number(e.target.value) || 80))); settings.promoReserve = v; e.target.value = String(v); saveSettings(); renderVoce(); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("stockModal").classList.contains("hidden")) $("stockModal").classList.add("hidden"); });

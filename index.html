@@ -699,12 +699,12 @@
       <p class="hint" data-i18n="set_payeestrict_desc"></p>
     </div>
     <div class="set-item">
-      <h3 style="margin:0 0 4px" data-i18n="st_set_title"></h3>
-      <p class="hint" data-i18n="st_set_desc"></p>
-      <label class="check"><input type="checkbox" id="setStockOn"><span data-i18n="st_set_on"></span></label>
-      <div class="field"><label for="setStockAlert" data-i18n="st_set_alert"></label><select id="setStockAlert"><option value="faixas" data-i18n="st_al_faixas"></option><option value="cada" data-i18n="st_al_cada"></option><option value="off" data-i18n="st_al_off"></option></select></div>
-      <div class="field"><label for="setPromoReserve" data-i18n="st_set_reserve"></label><input id="setPromoReserve" type="number" min="50" max="100" step="5" inputmode="numeric"><p class="hint" data-i18n="st_set_reserve_desc"></p></div>
-      <div class="actions"><button id="setStockOpen" type="button" data-i18n="st_open"></button></div>
+      <h3 style="margin:0 0 4px" data-i18n="stk_set_title"></h3>
+      <p class="hint" data-i18n="stk_set_desc"></p>
+      <label class="check"><input type="checkbox" id="setStockOn"><span data-i18n="stk_set_on"></span></label>
+      <div class="field"><label for="setStockAlert" data-i18n="stk_set_alert"></label><select id="setStockAlert"><option value="faixas" data-i18n="stk_al_faixas"></option><option value="cada" data-i18n="stk_al_cada"></option><option value="off" data-i18n="stk_al_off"></option></select></div>
+      <div class="field"><label for="setPromoReserve" data-i18n="stk_set_reserve"></label><input id="setPromoReserve" type="number" min="50" max="100" step="5" inputmode="numeric"><p class="hint" data-i18n="stk_set_reserve_desc"></p></div>
+      <div class="actions"><button id="setStockOpen" type="button" data-i18n="stk_open"></button></div>
     </div>
     <div class="set-item">
       <h3 style="margin:0 0 4px" data-i18n="rc_set_title"></h3>
@@ -910,7 +910,7 @@
     <div class="history-head"><h2 id="promoT" style="margin:0" data-i18n="pm_title"></h2><button id="promoClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
     <p class="hint" data-i18n="pm_hint"></p>
     <div id="promoBody"></div>
-    <div class="actions"><button id="promoAdd" class="primary" type="button" data-i18n="pm_add"></button></div>
+    <div class="actions"><button id="promoAdd" type="button" data-i18n="pm_add"></button><button id="promoDone" class="primary" type="button" data-i18n="pm_done"></button></div>
   </div>
 </div>
 <div id="mdModal" class="modal hidden" style="z-index:87" role="dialog" aria-modal="true" aria-labelledby="mdT">
@@ -924,11 +924,14 @@
 </div>
 <div id="stockModal" class="modal hidden" style="z-index:87" role="dialog" aria-modal="true" aria-labelledby="stockT">
   <div class="modal-card" style="max-width:760px">
-    <div class="history-head"><h2 id="stockT" style="margin:0" data-i18n="st_title"></h2><button id="stockClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
-    <p id="stockOffNote" class="hint hidden" data-i18n="st_off_note"></p>
-    <p class="hint" data-i18n="st_hint"></p>
+    <div class="history-head"><h2 id="stockT" style="margin:0" data-i18n="stk_title"></h2><button id="stockClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
+    <label class="check"><input type="checkbox" id="stockOnSw"><span data-i18n="stk_set_on"></span></label>
+    <p id="stockOffNote" class="hint hidden" data-i18n="stk_off_note"></p>
+    <p class="hint" data-i18n="stk_hint"></p>
     <div id="stockBody"></div>
+    <p id="stockNeg" class="hint hidden" style="color:#b3261e;font-weight:700" data-i18n="stk_neg"></p>
     <div id="stockHist"></div>
+    <div class="actions"><button id="stockDone" class="primary" type="button" data-i18n="pm_done"></button></div>
   </div>
 </div>
 <div id="pvPhoneModal" class="modal hidden" style="z-index:86" role="dialog" aria-modal="true" aria-labelledby="pvPhT">
@@ -1013,8 +1016,8 @@
 </div>
 <div id="stmtModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="stmtTitle">
   <div class="modal-card">
-    <div class="history-head"><h2 id="stmtTitle" style="margin:0" data-i18n="st_title"></h2><button id="stmtClose" class="small" type="button">✕</button></div>
-    <p class="hint" data-i18n="st_hint"></p>
+    <div class="history-head"><h2 id="stmtTitle" style="margin:0" data-i18n="stk_title"></h2><button id="stmtClose" class="small" type="button">✕</button></div>
+    <p class="hint" data-i18n="stk_hint"></p>
     <p id="stmtSummary" class="hint" role="status"></p>
     <div id="stmtList"></div>
     <div id="stmtContas"></div>
@@ -1056,7 +1059,7 @@
     <label class="check"><input type="checkbox" data-q="setVibrate"><span>📳 Vibrar</span></label>
     <label class="check"><input type="checkbox" data-q="setHideQty" data-inv="1"><span>✖️ Botões de quantidade (×N)</span></label>
     <button type="button" class="small" id="voceMenuPromo" data-i18n="pm_menu"></button>
-    <button type="button" class="small" id="voceMenuStock" data-i18n="st_menu"></button>
+    <button type="button" class="small" id="voceMenuStock" data-i18n="stk_menu"></button>
     <button type="button" class="small" id="voceMenuProofs" data-i18n="vm_panel"></button>
       <button type="button" class="small" id="voceMenuOcr" data-i18n="vm_ocr"></button>
     <button type="button" class="small" id="voceMenuAll">Todas as configurações…</button>

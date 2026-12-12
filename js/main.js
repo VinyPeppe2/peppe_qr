@@ -85,7 +85,7 @@ $("bkFile").onchange = async e => {
 
 function applyI18n() {
   document.documentElement.lang = LANGTAG[lang];
-  document.querySelectorAll("[data-i18n]").forEach(e => { e.textContent = t(e.dataset.i18n); });
+  document.querySelectorAll("[data-i18n]").forEach(e => { e.textContent = t(e.dataset.i18n); if (!e.hasAttribute("data-i18n-label")) { if (e.dataset.emojiAria) e.removeAttribute("aria-label"); ariaNoEmoji(e); if (e.getAttribute("aria-label") && !e.dataset.emojiAria && /^(BUTTON|A|SUMMARY)$/.test(e.tagName)) e.dataset.emojiAria = "1"; } });
   document.querySelectorAll("[data-i18n-ph]").forEach(e => { e.placeholder = t(e.dataset.i18nPh); });
   document.querySelectorAll("[data-i18n-label]").forEach(e => { const v = t(e.dataset.i18nLabel); e.setAttribute("aria-label", v); e.title = v; });
   // Cada recurso se atualiza isolado: um módulo ausente ou quebrado não impede os demais nem os textos da tela.

@@ -57,7 +57,7 @@ async function atualizarApp() {
   try { if (window.caches) for (const k of await caches.keys()) if (k !== "peppe-auth") await caches.delete(k); } catch { /* sem cache */ }
   const u = new URL(location.href); u.searchParams.delete("atualizar"); u.searchParams.set("v", Date.now().toString(36)); location.replace(u.toString());
 }
-const APP_VERSION = "6.90.0";
+const APP_VERSION = "6.90.1";
 function loadExpected() {
   const e = jget("peppe-expected", null), out = { items: [] };
   if (e && Array.isArray(e.items)) e.items.slice(0, C.INV_CAP).forEach(x => {
@@ -111,16 +111,26 @@ function attachPwEye(inp) {
   wrap.append(b); return b;
 }
 /* ================= Utilidades de UI ================= */
+const EMOJI_LEAD = /^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u;
+function ariaNoEmoji(e) {   // TalkBack/VoiceOver leem «cédula com sinal de dólar»: o nome acessível passa a ser só o texto
+  try {
+    if (!e || !/^(BUTTON|A|SUMMARY)$/.test(e.tagName) || e.hasAttribute("aria-label")) return;
+    const tx = e.textContent || ""; if (!EMOJI_LEAD.test(tx)) return;
+    const rest = tx.replace(EMOJI_LEAD, "").trim(); if (rest) e.setAttribute("aria-label", rest);
+  } catch { /* regex sem suporte: segue sem */ }
+}
 function el(tag, attrs, ...kids) {
   const e = document.createElement(tag);
   if (attrs) for (const k in attrs) {
-    if (attrs[k] == null) continue;
+    if (attrs[k] == null || attrs[k] === false) continue;   // disabled:false não pode virar disabled="false" (que desativa o botão)
+    if (attrs[k] === true) { e.setAttribute(k, ""); continue; }
     if (k === "class") e.className = attrs[k];
     else if (k === "text") e.textContent = attrs[k];
     else if (k.startsWith("on")) e[k] = attrs[k];
     else e.setAttribute(k, attrs[k]);
   }
   kids.flat().forEach(c => { if (c != null) e.append(c); });
+  ariaNoEmoji(e);
   return e;
 }
 /* Diálogos próprios (js/dialog.js); se o módulo faltar, cai nos do navegador */

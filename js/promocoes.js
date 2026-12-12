@@ -32,7 +32,9 @@ const promoFor = (key, now) => promos.filter(p => p.key === key && promoActive(p
 const pctTxt = n => String(Math.round(n * 100) / 100).replace(".", ",");
 
 /* Recalcula as linhas de desconto por item (promoção automática ou manual). Roda a cada total/render da conta. */
+let promoPartial = [];   // itens em que a promoção cobre menos unidades do que o pedido (limite/reserva)
 function vocePromoFix() {
+  promoPartial = [];
   if (!voceCart.length) { voceNoPromo = new Set(); return; }
   const base = voceCart.filter(i => !i.adj && !i.promo), adjs = voceCart.filter(i => i.adj);
   if (!base.length) { voceCart = []; return; }
@@ -43,7 +45,7 @@ function vocePromoFix() {
     let pid = "", units = i.qty;
     if (!rule && !voceNoPromo.has(i.key)) {
       const p = promoFor(i.key, now);
-      if (p) { const av = typeof promoAvail === "function" ? promoAvail(p) : Infinity; units = Math.min(i.qty, av); if (units > 0) { rule = { pct: p.pct, off: p.off }; pid = p.id; } }   // limite da promoção (com reserva): só as unidades que ainda cabem
+      if (p) { const av = typeof promoAvail === "function" ? promoAvail(p) : Infinity; units = Math.min(i.qty, av); if (units < i.qty) promoPartial.push({ p, want: i.qty, units: Math.max(0, units), label: i.label }); if (units > 0) { rule = { pct: p.pct, off: p.off }; pid = p.id; } }   // limite da promoção (com reserva): só as unidades que ainda cabem
     }
     if (!rule) return;
     const unit = Math.round(i.price * 100), d = rule.pct > 0 ? Math.round(unit * rule.pct / 100) : Math.min(unit, Math.round(rule.off * 100));
@@ -51,6 +53,20 @@ function vocePromoFix() {
     out.push({ key: "promo:" + i.key, label: ("Desc. " + (rule.pct > 0 ? pctTxt(rule.pct) + "%" : fmtMoney(rule.off)) + " " + i.label).slice(0, 24), price: -(d * units) / 100, qty: 1, promo: true, man, of: i.key, pid: pid || undefined, units: pid ? units : undefined, rule: { pct: rule.pct || 0, off: rule.off || 0 } });
   });
   voceCart = out.concat(adjs);
+}
+
+/* Avisa na hora, ao montar a conta, que a promoção não cobre tudo o que foi pedido (e deixa liberar a reserva ali mesmo) */
+const promoNoticed = new Set();
+async function promoCartNotice() {
+  if (!voceCart.length) { promoNoticed.clear(); return; }
+  for (const x of promoPartial) {
+    const tag = x.p.id + "|" + x.units + "|" + x.want; if (promoNoticed.has(tag)) continue; promoNoticed.add(tag);
+    const left = x.p.qty - promoCap(x.p), rest = x.want - x.units;
+    if (!x.p.release && left > 0) {
+      const ok = await uiConfirm(t("pm_cap_ask", { n: x.label, a: String(x.units), w: String(x.want), r: String(rest), l: String(left), p: String(promoReserve()) }), { ok: t("stk_reserve_ok"), cancel: t("stk_reserve_no") });
+      if (ok) { x.p.release = true; savePromos(); if (typeof auditLog === "function") auditLog("promo_release", { id: x.p.id }, String(x.label).slice(0, 40)); renderVoce(); } else toast(t("pm_cap_toast", { n: x.label, a: String(x.units), r: String(rest) }), 7000);
+    } else toast(t("pm_cap_toast", { n: x.label, a: String(x.units), r: String(rest) }), 7000);
+  }
 }
 
 /* ---------- tabela de promoções ---------- */
@@ -69,16 +85,23 @@ function promoRender() {
       const unit = el("select", { "aria-label": t("pm_unit") }, el("option", { value: "p", text: "%" }), el("option", { value: "r", text: "R$" })); unit.value = p.off > 0 ? "r" : "p";
       const apply = () => { const v = Math.max(0, Number(String(val.value).replace(",", ".")) || 0); if (unit.value === "r") { p.off = v; p.pct = 0; } else { p.pct = Math.min(100, v); p.off = 0; } upd(); st.textContent = promoStatus(p); };
       val.oninput = apply; unit.onchange = apply;
-      const day = el("input", { type: "date", value: p.day, "aria-label": t("pm_c_day") }), from = el("input", { type: "time", value: p.from, "aria-label": t("pm_c_from") }), to = el("input", { type: "time", value: p.to, "aria-label": t("pm_c_to") });
+      const day = el("input", { type: "date", value: p.day, "aria-label": t("pm_c_day") });
+      const hm = (val, lab) => {   // horário digitado (hh:mm) ou só os números: nada de relógio de ponteiros
+        const i = el("input", { type: "text", inputmode: "numeric", maxlength: "5", placeholder: "hh:mm", autocomplete: "off", value: val, "aria-label": lab });
+        i.oninput = () => { const d = i.value.replace(/\D/g, "").slice(0, 4); i.value = d.length > 2 ? d.slice(0, 2) + ":" + d.slice(2) : d; };
+        i.addEventListener("change", () => { const d = i.value.replace(/\D/g, ""); let v = ""; if (d.length >= 3) v = d.slice(0, d.length - 2).padStart(2, "0") + ":" + d.slice(-2); else if (d.length) v = d.padStart(2, "0") + ":00"; if (v && !hhmm(v)) { toast(t("pm_bad_time")); v = ""; } i.value = v; });   // roda ANTES de gravar (mesmo evento, registrado primeiro)
+        return i;
+      };
+      const from = hm(p.from, t("pm_c_from")), to = hm(p.to, t("pm_c_to"));
       const on = el("input", { type: "checkbox", "aria-label": t("pm_c_on") }); on.checked = p.on !== false;
       const st = el("span", { class: "hint", text: promoStatus(p) });
       const qty = el("input", { type: "number", min: "0", step: "1", inputmode: "numeric", value: p.qty > 0 ? String(p.qty) : "", placeholder: "∞", "aria-label": t("pm_c_qty") }), qinfo = el("div", { class: "hint", text: "" });
       const qtxt = () => { qinfo.textContent = p.qty > 0 && typeof promoUsed === "function" ? t("pm_qty_info", { u: String(promoUsed(p.id)), c: String(promoCap(p)), q: String(p.qty) }) : ""; };
       qtxt(); qty.oninput = () => { p.qty = Math.max(0, Math.round(Number(qty.value) || 0)); p.release = false; p.asked = false; upd(); qtxt(); };
-      const chg = () => { p.day = day.value; p.from = from.value; p.to = to.value; p.on = on.checked; upd(); st.textContent = promoStatus(p); };
-      [day, from, to, on].forEach(x => x.onchange = chg);
-      return el("tr", {}, el("td", {}, sel), el("td", { class: "promo-d" }, val, unit), el("td", {}, day), el("td", {}, from), el("td", {}, to), el("td", {}, qty, qinfo), el("td", {}, on, st),
-        el("td", {}, el("button", { type: "button", class: "small", text: "🗑", title: t("pm_del"), "aria-label": t("pm_del"), onclick: async () => { if (!(await uiConfirm(t("pm_del_ask"), { danger: true }))) return; promos = promos.filter(x => x !== p); upd(); promoRender(); if (typeof auditLog === "function") auditLog("promo_del", { id: p.id }, p.key.slice(0, 40)); } })));
+      const chg = () => { p.day = day.value; p.from = hhmm(from.value); p.to = hhmm(to.value); p.on = on.checked; upd(); st.textContent = promoStatus(p); };
+      [day, from, to, on].forEach(x => x.addEventListener("change", chg));
+      return el("tr", {}, el("td", { "data-label": t("pm_c_item") }, sel), el("td", { class: "promo-d", "data-label": t("pm_c_disc") }, val, unit), el("td", { "data-label": t("pm_c_day") }, day), el("td", { "data-label": t("pm_c_from") }, from), el("td", { "data-label": t("pm_c_to") }, to), el("td", { "data-label": t("pm_c_qty") }, qty, qinfo), el("td", { "data-label": t("pm_c_on") }, on, st),
+        el("td", { "data-label": "" }, el("button", { type: "button", class: "small", text: "🗑", title: t("pm_del"), "aria-label": t("pm_del"), onclick: async () => { if (!(await uiConfirm(t("pm_del_ask"), { danger: true }))) return; promos = promos.filter(x => x !== p); upd(); promoRender(); if (typeof auditLog === "function") auditLog("promo_del", { id: p.id }, p.key.slice(0, 40)); } })));
     })))));
 }
 function promoOpen() { promoRender(); $("promoModal").classList.remove("hidden"); }
@@ -113,6 +136,8 @@ PeppeGuard.step("promocoes#1", () => {
   const _cartAdjFix = voceAdjFix; voceAdjFix = function () { vocePromoFix(); return _cartAdjFix.apply(this, arguments); };
   $("voceMenuPromo").onclick = () => { $("voceMenu").classList.add("hidden"); promoOpen(); };
   $("promoClose").onclick = () => $("promoModal").classList.add("hidden"); $("promoAdd").onclick = promoAdd;
+  $("promoDone").onclick = () => { $("promoModal").classList.add("hidden"); toast(t("pm_saved")); };   // já salva sozinho; o botão é só o gesto conhecido
+  const _rv = renderVoce; renderVoce = function () { const r = _rv.apply(this, arguments); try { promoCartNotice(); if (typeof stockCartNotice === "function") stockCartNotice(); } catch (e) { PeppeGuard.log("promo:aviso", e); } return r; };
   $("promoModal").addEventListener("click", e => { if (e.target === $("promoModal")) $("promoModal").classList.add("hidden"); });
   $("mdClose").onclick = () => $("mdModal").classList.add("hidden"); $("mdOk").onclick = () => mdApply(); $("mdRemove").onclick = mdRemove;
   $("mdModal").addEventListener("click", e => { if (e.target === $("mdModal")) $("mdModal").classList.add("hidden"); });
