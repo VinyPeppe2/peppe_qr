@@ -105,7 +105,7 @@ function waText(c, o) {
   const isAdj = i => Number(i.price) < 0 || /^(Desc\.|Desconto|Acr\.|Acréscimo)/.test(String(i.label)), rod = waItemsOn(c) ? c.rodada : [], prods = rod.filter(i => !isAdj(i)), adjs = rod.filter(isAdj);
   const sub = prods.reduce((a, i) => a + Math.round(i.price * 100) * i.qty, 0) / 100, saved = -adjs.reduce((a, i) => a + (Number(i.price) < 0 ? Math.round(i.price * 100) * (i.qty || 1) : 0), 0) / 100;
   const lines = rod.length ? prods.map(i => "• " + i.qty + "× " + i.label + (rod.length > 1 || i.qty > 1 ? " — " + fmtMoney(i.price * i.qty) : "")).concat(adjs.length ? ["", t("wa_subtotal", { v: fmtMoney(sub) })].concat(adjs.map(i => "• " + i.label + " — " + (Number(i.price) < 0 ? "−" : "+") + fmtMoney(Math.abs(i.price * (i.qty || 1))))) : []).join("\n") : "";
-  const lead = (waItemsOn(c) ? t("wa_lead_items", { items: lines, amount: fmtMoney(c.amount) }) : t("wa_lead", { amount: fmtMoney(c.amount), desc: c.desc ? t("wa_desc", { x: c.desc }) : "" })) + (waItemsOn(c) && saved > 0 ? "\n" + t("wa_saved", { v: fmtMoney(saved) }) : "");
+  const lead = (waItemsOn(c) ? t("wa_lead_items", { items: lines, amount: fmtMoney(c.amount) }) : t("wa_lead", { amount: fmtMoney(c.amount), desc: c.desc ? t("wa_desc", { x: c.desc }) : "" })) + (waItemsOn(c) && saved > 0 ? "\n" + t("wa_saved", { v: fmtMoney(saved) }) : "") + (Array.isArray(c.gifts) && c.gifts.length ? "\n" + c.gifts.map(x => t("wa_gift", { n: String(x.n), x: x.label })).join("\n") : "");
   const obsTxt = c.obsWa && c.obs ? "\n\n*Cálculo:*\n" + c.obs : "";
   return t(o && o.split ? "wa_msg_split" : "wa_msg", {
     hello, lead: lead + obsTxt, amount: fmtMoney(c.amount), desc: "", code: c.payload, name: c.name || "", key: c.key || "",

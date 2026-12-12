@@ -115,10 +115,34 @@ function salesDashEl(kind, src) {
   return box;
 }
 
+/* ---------- Ver venda (somente leitura) ---------- */
+function saleView(c, r) {
+  const old = document.getElementById("saleViewModal"); if (old) old.remove();
+  const [cls, label] = SALE_PILL[r.status] || ["warn", r.status], row = (k, v) => v ? el("div", { class: "sv-row" }, el("span", { text: k }), el("b", { text: String(v) })) : null;
+  const close = () => { m.remove(); document.removeEventListener("keydown", esc); }, esc = e => { if (e.key === "Escape") close(); };
+  const items = Array.isArray(c.rodada) && c.rodada.length ? c.rodada.map(i => el("div", { class: "sv-row" }, el("span", { text: (Number(i.price) < 0 ? "" : i.qty + "× ") + i.label }), el("b", { text: fmtMoney(i.price * (Number(i.price) < 0 ? 1 : i.qty)) }))) : [el("div", { class: "hint", text: r.itens || c.desc || "Sem itens detalhados." })];
+  const pay = [];
+  if (c.cash) pay.push(row("Dinheiro", "recebido " + fmtMoney(c.cash.given) + " · troco " + fmtMoney(c.cash.change)));
+  if (c.card) pay.push(row("Cartão", (c.card.mode || "") + (c.card.n ? " " + c.card.n + "x" : "")));
+  if (Array.isArray(c.parts) && c.parts.length) c.parts.forEach(x => pay.push(row(String(x.method || "pix"), fmtMoney(x.amount))));
+  const m = el("div", { id: "saleViewModal", class: "modal", style: "z-index:95", role: "dialog", "aria-modal": "true", "aria-label": "Ver venda" },
+    el("div", { class: "modal-card", style: "max-width:560px" },
+      el("div", { class: "history-head", style: "flex-direction:row;flex-wrap:nowrap;justify-content:space-between;align-items:center" }, el("h2", { style: "margin:0", text: "👁 " + (r.code || "Venda") }), el("button", { type: "button", class: "small", style: "width:auto", text: "✕", "aria-label": "Fechar", onclick: close })),
+      el("div", { class: "sale-top" }, el("b", { text: salesWhen(r, "") + " · " + fmtMoney(r.amount) }), pill(cls, label)),
+      row("Cliente", c.client), ...items,
+      ...(c.obs ? [el("div", { class: "hint", text: "🧮 " + String(c.obs).replace(/\n/g, " · ") })] : []),
+      ...pay.filter(Boolean),
+      ...(Array.isArray(c.gifts) && c.gifts.length ? c.gifts.map(x => row("🎁 Brinde", x.n + "× " + x.label)) : []),
+      row("Recebida em", c.receivedAt ? salesDay(Date.parse(c.receivedAt)) + " " + salesHm(Date.parse(c.receivedAt)) : ""),
+      el("div", { class: "actions" }, el("button", { type: "button", class: "primary", text: "Fechar", onclick: close }))));
+  m.addEventListener("click", e => { if (e.target === m) close(); }); document.addEventListener("keydown", esc); document.body.append(m);
+}
+
 /* ---------- Lista ---------- */
 function salesCardEl(r, kind) {
   const c = salesFind(r.id), [cls, label] = SALE_PILL[r.status] || ["warn", r.status], acts = [];
   const btn = (txt, fn, primary) => el("button", { type: "button", class: "small" + (primary ? " primary" : ""), text: txt, onclick: fn });
+  if (c) acts.push(btn("👁 Ver", () => saleView(c, r)));   // só olhar: nada aqui altera a venda
   if (c) {
     if (r.status === "pendente" || r.status === "foto") acts.push(btn("Reabrir QR", () => { salesClose(); voceCur = c; openVoceQr(c); }));
     if (r.status !== "cancelada") acts.push(btn("📎 Anexar foto", () => svAttach(c)));

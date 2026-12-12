@@ -17,7 +17,7 @@ const rawGet = k => { try { return localStorage.getItem(k); } catch { return nul
 const rawSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
 const jget = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const DEFAULTS = { bank: "", batchMode: false, voice: true, rate: 0.92, beep: true, vibrate: true, autoOpen: false, autoLookup: false, guide: true, photoCoach: true, payeeStrict: false, proofQuick: true, proofExpert: true, payeeAliases: "", payCash: false, payCard: false, cardPhoto: true, cartFocus: true, keepAwake: true, divAlert: true, hideQty: true, hideDirect: false, soloVoce: false, waItems: true, waMode: "", publicUrl: "", adjPresets: "", waObs: false, saleCode: true, seller: "", waDefault: "", speakLevel: "short", bankOpen: "copy", mode: "all", continuous: false, voices: {}, pixQuick: true, pixValidity: "", cloudFull: false, biz: {} };
+const DEFAULTS = { bank: "", batchMode: false, voice: true, rate: 0.92, beep: true, vibrate: true, autoOpen: false, autoLookup: false, guide: true, photoCoach: true, payeeStrict: false, proofQuick: true, proofExpert: true, payeeAliases: "", payCash: false, payCard: false, cardPhoto: true, cashGuide: true, cartFocus: true, keepAwake: true, divAlert: true, hideQty: true, hideDirect: false, soloVoce: false, waItems: true, waMode: "", publicUrl: "", adjPresets: "", waObs: false, saleCode: true, seller: "", waDefault: "", speakLevel: "short", bankOpen: "copy", mode: "all", continuous: false, voices: {}, pixQuick: true, pixValidity: "", cloudFull: false, biz: {} };
 let settings = Object.assign({}, DEFAULTS, jget("peppe-settings", {}));
 PeppeGuard.step("base#1", () => {
 if (!settings.voices || typeof settings.voices !== "object") settings.voices = {};
@@ -57,7 +57,7 @@ async function atualizarApp() {
   try { if (window.caches) for (const k of await caches.keys()) if (k !== "peppe-auth") await caches.delete(k); } catch { /* sem cache */ }
   const u = new URL(location.href); u.searchParams.delete("atualizar"); u.searchParams.set("v", Date.now().toString(36)); location.replace(u.toString());
 }
-const APP_VERSION = "6.90.1";
+const APP_VERSION = "6.91.1";
 function loadExpected() {
   const e = jget("peppe-expected", null), out = { items: [] };
   if (e && Array.isArray(e.items)) e.items.slice(0, C.INV_CAP).forEach(x => {
@@ -173,7 +173,8 @@ function pickVoice() {
   return list.slice().sort((a, b) => voiceScore(b) - voiceScore(a))[0];
 }
 function say(text, opts = {}) {
-  if (!synth || !settings.voice || !text) return;
+  text = String(text || "").replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "").replace(/\s+/g, " ").trim();   // a voz não pode ler «cédula com sinal de dólar»
+  if (!synth || !(settings.voice || opts.force) || !text) return;
   try {
     if (!opts.queue) synth.cancel(); else if (synth.pending) return;   // fila de dicas não acumula (a voz travava depois de muitas leituras)
     const u = new SpeechSynthesisUtterance(text);

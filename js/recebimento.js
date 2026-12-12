@@ -10,6 +10,14 @@ PeppeGuard.mod("recebimento");
 
 const CARD_MODES = ["debito", "credito", "parcelado"];
 const rcCents = n => Math.round((Number(n) || 0) * 100);
+function rcWords(v) {   // valor para a voz: «doze reais e cinquenta centavos»
+  const c = Math.round(v * 100), r = Math.floor(c / 100), ct = c % 100;
+  const W = { pt: ["real", "reais", "centavo", "centavos", " e "], en: ["real", "reais", "cent", "cents", " and "], es: ["real", "reales", "centavo", "centavos", " y "] }[lang] || ["real", "reais", "centavo", "centavos", " e "];
+  const a = r > 0 || ct === 0 ? r + " " + (r === 1 ? W[0] : W[1]) : "", b = ct > 0 ? ct + " " + (ct === 1 ? W[2] : W[3]) : "";
+  return a && b ? a + W[4] + b : a || b;
+}
+const rcGuide = txt => { if (settings.cashGuide !== false) say(txt, { force: true }); };   // guia falado do recebimento (liga/desliga no próprio quadro)
+let rcSayTimer = 0;
 let rcCard = { file: null, hash: "" };
 
 function rcRefresh() {   // mostra os botões só se a forma estiver ligada e a venda ainda não foi recebida
@@ -19,11 +27,11 @@ function rcRefresh() {   // mostra os botões só se a forma estiver ligada e a 
   $("voceQrCard").classList.toggle("hidden", !(open && settings.payCard === true));
   box.classList.toggle("hidden", !open || (settings.payCash !== true && settings.payCard !== true));
 }
-function rcFinish(c, msg) {   // pós-recebimento: avisos, caixa e nuvem
+function rcFinish(c, msg, spoken) {   // pós-recebimento: avisos, caixa e nuvem
   saveCharges(); if (typeof renderCharges === "function") renderCharges(); if (typeof renderClosing === "function") renderClosing();
   if (typeof cloudPush === "function") cloudPush(c);
   $("cashModal").classList.add("hidden"); $("cardModal").classList.add("hidden"); closeVoceQr();
-  toast(msg, 9000); say(msg);
+  toast(msg, 9000); if (spoken) rcGuide(spoken);
 }
 
 /* ---------- 💵 dinheiro com troco ---------- */
@@ -40,13 +48,14 @@ function rcCashOpen() {
   $("cashQuick").replaceChildren(el("button", { type: "button", class: "small", text: t("rc_exact"), onclick: () => { $("cashGiven").value = C.moneyMask(String(total)); rcCashCalc(); } }),
     ...notes.map(n => el("button", { type: "button", class: "small", text: fmtMoney(n), onclick: () => { $("cashGiven").value = C.moneyMask(String(n * 100)); rcCashCalc(); } })));
   rcCashCalc(); $("cashModal").classList.remove("hidden"); $("cashGiven").focus();
+  $("cashGuideSw").checked = settings.cashGuide !== false; rcGuide(t("rc_say_total", { v: rcWords(c.amount) }));
 }
 function rcCashConfirm() {
   const c = voceCur; if (!c || c.received) return; const k = rcCashCalc(); if (!(k.given > 0 && k.diff >= 0)) return;
   if (!C.payAdd(c, { amount: c.amount, method: "dinheiro" })) return;
   c.cash = { given: k.given / 100, change: k.diff / 100 }; c.dirty = true;
   if (typeof afterReceived === "function") afterReceived(c, "dinheiro"); if (typeof auditLog === "function") auditLog("cash", c, t("rc_audit_cash", { g: fmtMoney(k.given / 100), c: fmtMoney(k.diff / 100) }));
-  rcFinish(c, t("rc_done_cash", { v: fmtMoney(k.diff / 100) }));
+  rcFinish(c, t("rc_done_cash", { v: fmtMoney(k.diff / 100) }), t(k.diff > 0 ? "rc_say_done_change" : "rc_say_done_exact", { v: rcWords(k.diff / 100) }));
 }
 
 /* ---------- 💳 cartão (maquininha) + foto do comprovante ---------- */
@@ -72,7 +81,7 @@ async function rcCardConfirm() {
   c.card = { mode, n }; c.dirty = true;
   const label = t("rc_mode_" + mode) + (n > 1 ? " " + n + "x" : "");
   if (typeof afterReceived === "function") afterReceived(c, "cartão"); if (typeof auditLog === "function") auditLog("card", c, (label + (semFoto ? " · " + t("rc_audit_nofoto") : "")).slice(0, 200));
-  rcFinish(c, t("rc_done_card", { m: label }));
+  rcFinish(c, t("rc_done_card", { m: label }), t("rc_say_done_card"));
 }
 
 PeppeGuard.step("recebimento#1", () => {
@@ -83,8 +92,14 @@ PeppeGuard.step("recebimento#1", () => {
   $("setPayCard").onchange = e => { settings.payCard = e.target.checked; saveSettings(); rcRefresh(); };
   $("setCardPhoto").onchange = e => { settings.cardPhoto = e.target.checked; saveSettings(); };
   $("voceQrCash").onclick = rcCashOpen; $("voceQrCard").onclick = rcCardOpen;
-  $("cashGiven").oninput = e => { e.target.value = C.moneyMask(e.target.value.replace(/\D/g, "")); rcCashCalc(); };
-  $("cashOk").onclick = rcCashConfirm; $("cashClose").onclick = () => $("cashModal").classList.add("hidden");
+  const rcSayChange = () => {   // fala o troco quando a pessoa para de digitar/tocar (não a cada número)
+    clearTimeout(rcSayTimer); rcSayTimer = setTimeout(() => { const k = rcCashCalc(); if (!(k.given > 0)) return; rcGuide(k.diff > 0 ? t("rc_say_change", { g: rcWords(k.given / 100), v: rcWords(k.diff / 100) }) : k.diff === 0 ? t("rc_say_exact") : t("rc_say_missing", { v: rcWords(-k.diff / 100) })); }, 1100);
+  };
+  $("cashGiven").oninput = e => { e.target.value = C.moneyMask(e.target.value.replace(/\D/g, "")); rcCashCalc(); rcSayChange(); };
+  $("cashQuick").addEventListener("click", e => { if (e.target.closest("button")) rcSayChange(); });
+  $("cashGuideSw").onchange = e => { settings.cashGuide = e.target.checked; saveSettings(); $("setCashGuide").checked = e.target.checked; if (!e.target.checked && synth) try { synth.cancel(); } catch {} };
+  $("setCashGuide").checked = settings.cashGuide !== false; $("setCashGuide").onchange = e => { settings.cashGuide = e.target.checked; saveSettings(); };
+  $("cashOk").onclick = rcCashConfirm; $("cashClose").onclick = () => { clearTimeout(rcSayTimer); $("cashModal").classList.add("hidden"); };
   $("cardClose").onclick = () => $("cardModal").classList.add("hidden"); $("cardMode").onchange = rcCardModeSync; $("cardOk").onclick = rcCardConfirm;
   $("cardFileBtn").onclick = () => $("cardFile").click();
   $("cardFile").onchange = async e => {

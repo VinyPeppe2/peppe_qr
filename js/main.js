@@ -176,6 +176,7 @@ if ("serviceWorker" in navigator) {
 
 /* ================= Início ================= */
 PeppeGuard.step("inicio:ajustes", () => bindSettings());
+PeppeGuard.step("inicio:interruptores", () => document.querySelectorAll(".check input[type=checkbox]").forEach(i => i.setAttribute("role", "switch")));   // leitor de tela anuncia «ligado/desligado»
 PeppeGuard.step("inicio:voz", () => {
   if (synth) {
     loadVoices();

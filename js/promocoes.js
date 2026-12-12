@@ -61,7 +61,7 @@ async function promoCartNotice() {
   if (!voceCart.length) { promoNoticed.clear(); return; }
   for (const x of promoPartial) {
     const tag = x.p.id + "|" + x.units + "|" + x.want; if (promoNoticed.has(tag)) continue; promoNoticed.add(tag);
-    const left = x.p.qty - promoCap(x.p), rest = x.want - x.units;
+    const left = promoQty(x.p) - promoCap(x.p), rest = x.want - x.units;
     if (!x.p.release && left > 0) {
       const ok = await uiConfirm(t("pm_cap_ask", { n: x.label, a: String(x.units), w: String(x.want), r: String(rest), l: String(left), p: String(promoReserve()) }), { ok: t("stk_reserve_ok"), cancel: t("stk_reserve_no") });
       if (ok) { x.p.release = true; savePromos(); if (typeof auditLog === "function") auditLog("promo_release", { id: x.p.id }, String(x.label).slice(0, 40)); renderVoce(); } else toast(t("pm_cap_toast", { n: x.label, a: String(x.units), r: String(rest) }), 7000);
@@ -77,7 +77,7 @@ function promoRender() {
   if (!promos.length) { body.replaceChildren(el("p", { class: "hint", text: t("pm_none") })); return; }
   const upd = () => { promos.forEach(x => { const c = promoClean([x])[0]; if (c) Object.assign(x, c); }); savePromos(); renderVoce(); };   // normaliza no próprio objeto (as linhas da tabela guardam referência a ele)
   body.replaceChildren(el("div", { class: "promo-wrap" }, el("table", { class: "promo-tb" },
-    el("thead", {}, el("tr", {}, ...["pm_c_item", "pm_c_disc", "pm_c_day", "pm_c_from", "pm_c_to", "pm_c_qty", "pm_c_on", ""].map(k => el("th", { text: k ? t(k) : "" })))),
+    el("thead", {}, el("tr", {}, ...["pm_c_item", "pm_c_disc", "pm_c_day", "pm_c_from", "pm_c_to", "pm_c_qty", "stk_c_stock", "pm_c_on", ""].map(k => el("th", { text: k ? t(k) : "" })))),
     el("tbody", {}, ...promos.map(p => {
       const sel = el("select", { "aria-label": t("pm_c_item") }, ...(items.some(x => x.key === p.key) ? [] : [el("option", { value: p.key, text: t("pm_gone") })]), ...items.map(x => el("option", { value: x.key, text: x.label })));
       sel.value = p.key; sel.onchange = () => { p.key = sel.value; upd(); promoRender(); };
@@ -93,14 +93,20 @@ function promoRender() {
         return i;
       };
       const from = hm(p.from, t("pm_c_from")), to = hm(p.to, t("pm_c_to"));
-      const on = el("input", { type: "checkbox", "aria-label": t("pm_c_on") }); on.checked = p.on !== false;
+      const on = el("input", { type: "checkbox", class: "sw", role: "switch", "aria-label": t("pm_c_on") }); on.checked = p.on !== false;
       const st = el("span", { class: "hint", text: promoStatus(p) });
-      const qty = el("input", { type: "number", min: "0", step: "1", inputmode: "numeric", value: p.qty > 0 ? String(p.qty) : "", placeholder: "∞", "aria-label": t("pm_c_qty") }), qinfo = el("div", { class: "hint", text: "" });
-      const qtxt = () => { qinfo.textContent = p.qty > 0 && typeof promoUsed === "function" ? t("pm_qty_info", { u: String(promoUsed(p.id)), c: String(promoCap(p)), q: String(p.qty) }) : ""; };
+      const qty = el("input", { type: "number", min: "0", step: "1", inputmode: "numeric", value: p.qty > 0 ? String(p.qty) : "", placeholder: (typeof stockCtl === "function" && stockCtl(p.key)) ? t("pm_qty_auto") : "∞", "aria-label": t("pm_c_qty") }), qinfo = el("div", { class: "hint", text: "" });
+      const qtxt = () => { const q = typeof promoQty === "function" ? promoQty(p) : p.qty; qinfo.textContent = q > 0 && typeof promoUsed === "function" ? t("pm_qty_info", { u: String(promoUsed(p.id)), c: String(promoCap(p)), q: String(q) }) : ""; };
       qtxt(); qty.oninput = () => { p.qty = Math.max(0, Math.round(Number(qty.value) || 0)); p.release = false; p.asked = false; upd(); qtxt(); };
+      const stk = el("div", { class: "promo-stk" });   // estoque do item aqui mesmo (é o mesmo estoque da janela 📦: mexe no mesmo lugar)
+      if (typeof stockCtl === "function") {
+        const lab = (items.find(x => x.key === p.key) || { label: p.key }).label.split(" · ")[0], ctl = stock.on[p.key] === true;
+        if (ctl) { const bal = stockBal(p.key); stk.append(el("span", { class: bal < 0 ? "promo-neg" : "", text: t("stk_c_bal") + ": " + bal }), el("button", { type: "button", class: "small", text: "➕", title: t("stk_in"), "aria-label": t("stk_in") + ": " + lab, onclick: () => stockEntry(p.key, lab) }), el("button", { type: "button", class: "small", text: "✏️", title: t("stk_count"), "aria-label": t("stk_count") + ": " + lab, onclick: () => stockCount(p.key, lab) })); }
+        else stk.append(el("button", { type: "button", class: "small", text: t("stk_enable"), onclick: () => stockEnable(p.key, lab) }));
+      }
       const chg = () => { p.day = day.value; p.from = hhmm(from.value); p.to = hhmm(to.value); p.on = on.checked; upd(); st.textContent = promoStatus(p); };
       [day, from, to, on].forEach(x => x.addEventListener("change", chg));
-      return el("tr", {}, el("td", { "data-label": t("pm_c_item") }, sel), el("td", { class: "promo-d", "data-label": t("pm_c_disc") }, val, unit), el("td", { "data-label": t("pm_c_day") }, day), el("td", { "data-label": t("pm_c_from") }, from), el("td", { "data-label": t("pm_c_to") }, to), el("td", { "data-label": t("pm_c_qty") }, qty, qinfo), el("td", { "data-label": t("pm_c_on") }, on, st),
+      return el("tr", {}, el("td", { "data-label": t("pm_c_item") }, sel), el("td", { class: "promo-d", "data-label": t("pm_c_disc") }, val, unit), el("td", { "data-label": t("pm_c_day") }, day), el("td", { "data-label": t("pm_c_from") }, from), el("td", { "data-label": t("pm_c_to") }, to), el("td", { "data-label": t("pm_c_qty") }, qty, qinfo), el("td", { "data-label": t("stk_c_stock") }, stk), el("td", { "data-label": t("pm_c_on") }, on, st),
         el("td", { "data-label": "" }, el("button", { type: "button", class: "small", text: "🗑", title: t("pm_del"), "aria-label": t("pm_del"), onclick: async () => { if (!(await uiConfirm(t("pm_del_ask"), { danger: true }))) return; promos = promos.filter(x => x !== p); upd(); promoRender(); if (typeof auditLog === "function") auditLog("promo_del", { id: p.id }, p.key.slice(0, 40)); } })));
     })))));
 }

@@ -25,7 +25,8 @@ const stockBal = k => stockIn(k) - stockSold(k);
 const stockBase = k => stock.mv.reduce((a, m) => a + (m.k === k && m.q > 0 ? m.q : 0), 0);   // referência das faixas de aviso
 function promoUsed(pid) { let n = 0; stockLive().forEach(c => (c.stk || []).forEach(s => { if (s.p === pid) n += Number(s.u) || 0; })); return n; }
 const promoReserve = () => Math.max(50, Math.min(100, Number(settings.promoReserve) || 80));
-const promoCap = p => !(p && p.qty > 0) ? Infinity : (p.release ? p.qty : Math.floor(p.qty * promoReserve() / 100));
+const promoQty = p => !p ? 0 : p.qty > 0 ? p.qty : (stockCtl(p.key) && stockBase(p.key) > 0 ? stockBase(p.key) : 0);   // limite em branco + item com estoque = o próprio estoque cadastrado
+const promoCap = p => { const q = promoQty(p); return !(q > 0) ? Infinity : (p.release ? q : Math.floor(q * promoReserve() / 100)); };
 const promoAvail = p => Math.max(0, promoCap(p) - promoUsed(p.id));
 
 function stockMove(k, q, why, note) {
@@ -35,7 +36,7 @@ function stockMove(k, q, why, note) {
   if (typeof auditLog === "function") auditLog("stock_" + m.why, { id: k }, ((q > 0 ? "+" : "") + q + " " + String(note || "")).slice(0, 100));
   return m;
 }
-const stockLabel = k => { const b = voceBtns.find(x => x.id === k); return b ? b.label : k; };
+const stockLabel = k => { if (String(k).startsWith("gift:") && typeof gifts !== "undefined") { const g = gifts.find(x => "gift:" + x.id === k); return g ? "🎁 " + g.label : k; } const b = voceBtns.find(x => x.id === k); return b ? b.label : k; };
 
 /* Faixas de aviso (50%, 20%, 10%, acabou) em vez de um toast a cada venda */
 const STOCK_BANDS = [0.5, 0.2, 0.1, 0];
@@ -63,9 +64,9 @@ function stockSale(c, items, promoLines) {
   stk.forEach(e => { if (e.p) promoReached(promos.find(p => p.id === e.p)); });
 }
 async function promoReached(p) {   // a promoção bateu na reserva (80%): você decide liberar o resto ou parar
-  if (!p || !(p.qty > 0) || p.release || p.asked || promoUsed(p.id) < promoCap(p) || promoCap(p) >= p.qty) return;
+  if (!p || !(promoQty(p) > 0) || p.release || p.asked || promoUsed(p.id) < promoCap(p) || promoCap(p) >= promoQty(p)) return;
   p.asked = true; savePromos();
-  if (await uiConfirm(t("stk_reserve_ask", { n: stockLabel(p.key), u: String(promoUsed(p.id)), q: String(p.qty), r: String(p.qty - promoCap(p)) }), { ok: t("stk_reserve_ok"), cancel: t("stk_reserve_no") })) { p.release = true; savePromos(); renderVoce(); if (typeof auditLog === "function") auditLog("promo_release", { id: p.id }, stockLabel(p.key).slice(0, 40)); }
+  if (await uiConfirm(t("stk_reserve_ask", { n: stockLabel(p.key), u: String(promoUsed(p.id)), q: String(promoQty(p)), r: String(promoQty(p) - promoCap(p)) }), { ok: t("stk_reserve_ok"), cancel: t("stk_reserve_no") })) { p.release = true; savePromos(); renderVoce(); if (typeof auditLog === "function") auditLog("promo_release", { id: p.id }, stockLabel(p.key).slice(0, 40)); }
 }
 
 /* Avisa JÁ na conta (não só na hora de pagar) quando o pedido passa do estoque */
@@ -79,6 +80,26 @@ function stockCartNotice() {
   });
 }
 
+/* ---------- ações de estoque (usadas na janela de estoque E na tabela de promoções: mexem no mesmo lugar) ---------- */
+async function stockAskNum(msg, def) { const v = await uiPrompt(msg, def, { inputmode: "numeric" }); if (v === null || v === undefined) return null; const n = Math.round(Number(String(v).replace(",", "."))); return Number.isFinite(n) ? n : NaN; }
+function stockRefresh() {
+  if (!$("stockModal").classList.contains("hidden")) stockRender();
+  if (!$("promoModal").classList.contains("hidden") && typeof promoRender === "function") promoRender();
+  if (typeof giftRender === "function" && $("giftModal") && !$("giftModal").classList.contains("hidden")) giftRender();
+  renderVoce();
+}
+async function stockEnable(k, label) {   // marcar «Controla»: pergunta o saldo inicial (sem ele o estoque nasce negativo)
+  const n = await stockAskNum(t("stk_init_ask", { n: label }), "0");
+  if (n === null) { stockRefresh(); return false; }
+  if (Number.isNaN(n) || n < 0) { toast(t("stk_bad")); stockRefresh(); return false; }
+  stock.on[k] = true; if (n > 0) stockMove(k, n, "entrada", "saldo inicial"); saveStock();
+  if (!stockOn()) { settings.stockOn = true; saveSettings(); $("setStockOn").checked = true; toast(t("stk_auto_on")); }
+  stockRefresh(); return true;
+}
+async function stockEntry(k, label) { const n = await stockAskNum(t("stk_in_ask", { n: label }), "1"); if (n === null) return; if (n > 0) { stockMove(k, n, "entrada", "entrada"); stockRefresh(); } else toast(t("stk_bad")); }
+async function stockCount(k, label) { const bal = stockBal(k), n = await stockAskNum(t("stk_count_ask", { n: label, q: String(bal) }), String(bal)); if (n === null) return; if (n >= 0) { if (n !== bal) stockMove(k, n - bal, "ajuste", "contagem " + n); stockRefresh(); } else toast(t("stk_bad")); }
+async function stockLoss(k, label) { const n = await stockAskNum(t("stk_loss_ask", { n: label }), "1"); if (n === null) return; if (n > 0) { stockMove(k, -n, "perda", "perda/quebra"); stockRefresh(); } else toast(t("stk_bad")); }
+
 /* ---------- janela de estoque ---------- */
 function stockRender() {
   const body = $("stockBody"), items = voceBtns.filter(b => b.amount > 0);
@@ -87,23 +108,11 @@ function stockRender() {
   body.replaceChildren(el("div", { class: "promo-wrap" }, el("table", { class: "promo-tb" },
     el("thead", {}, el("tr", {}, ...["stk_c_ctl", "pm_c_item", "stk_c_bal", ""].map(k => el("th", { text: k ? t(k) : "" })))),
     el("tbody", {}, ...items.map(b => {
-      const on = el("input", { type: "checkbox", "aria-label": t("stk_c_ctl") + ": " + b.label }); on.checked = stock.on[b.id] === true;
-      on.onchange = async () => {
-        if (!on.checked) { delete stock.on[b.id]; saveStock(); stockRender(); return; }
-        const v = await uiPrompt(t("stk_init_ask", { n: b.label }), "0", { inputmode: "numeric" });   // sem saldo inicial o estoque nasce negativo: pergunta já ao ligar
-        const n = v === null || v === undefined ? null : Math.round(Number(String(v).replace(",", ".")));
-        if (n === null || !Number.isFinite(n) || n < 0) { if (n !== null) toast(t("stk_bad")); stockRender(); return; }
-        stock.on[b.id] = true; if (n > 0) stockMove(b.id, n, "entrada", "saldo inicial"); saveStock();
-        if (!stockOn()) { settings.stockOn = true; saveSettings(); $("setStockOn").checked = true; toast(t("stk_auto_on")); }
-        stockRender();
-      };
+      const on = el("input", { type: "checkbox", class: "sw", role: "switch", "aria-label": t("stk_c_ctl") + ": " + b.label }); on.checked = stock.on[b.id] === true;
+      on.onchange = async () => { if (!on.checked) { delete stock.on[b.id]; saveStock(); stockRefresh(); return; } await stockEnable(b.id, b.label); };
       const bal = stock.on[b.id] ? stockBal(b.id) : null, base = Math.max(1, stockBase(b.id));
-      const num = async (msg, def) => { const v = await uiPrompt(msg, def); if (v === null || v === undefined) return null; const n = Math.round(Number(String(v).replace(",", "."))); return Number.isFinite(n) ? n : null; };
-      const act = [
-        ["➕", "stk_in", async () => { const n = await num(t("stk_in_ask", { n: b.label }), "1"); if (n > 0) { stockMove(b.id, n, "entrada", "entrada"); stockRender(); } else if (n !== null) toast(t("stk_bad")); }],
-        ["✏️", "stk_count", async () => { const n = await num(t("stk_count_ask", { n: b.label, q: String(bal) }), String(bal)); if (n !== null && n >= 0) { if (n !== bal) stockMove(b.id, n - bal, "ajuste", "contagem " + n); stockRender(); } else if (n !== null) toast(t("stk_bad")); }],
-        ["🗑", "stk_loss", async () => { const n = await num(t("stk_loss_ask", { n: b.label }), "1"); if (n > 0) { stockMove(b.id, -n, "perda", "perda/quebra"); stockRender(); } else if (n !== null) toast(t("stk_bad")); }]
-      ].map(([ico, k, fn]) => el("button", { type: "button", class: "small", text: ico, title: t(k), "aria-label": t(k) + ": " + b.label, disabled: !stock.on[b.id], onclick: fn }));
+      const act = [["➕", "stk_in", () => stockEntry(b.id, b.label)], ["✏️", "stk_count", () => stockCount(b.id, b.label)], ["🗑", "stk_loss", () => stockLoss(b.id, b.label)]]
+        .map(([ico, k, fn]) => el("button", { type: "button", class: "small", text: ico, title: t(k), "aria-label": t(k) + ": " + b.label, disabled: !stock.on[b.id], onclick: fn }));
       return el("tr", {}, el("td", {}, on), el("td", { text: b.label }), el("td", { class: "promo-d", text: bal === null ? "—" : String(bal) + (bal !== null && base > 1 && bal >= 0 ? " (" + Math.round(Math.max(0, bal) / base * 100) + "%)" : ""), style: bal !== null && bal < 0 ? "color:#b3261e;font-weight:700" : null }), el("td", { class: "promo-d" }, ...act));
     })))));
   $("stockNeg").classList.toggle("hidden", !items.some(b => stock.on[b.id] && stockBal(b.id) < 0));
