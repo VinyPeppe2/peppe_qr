@@ -18,17 +18,19 @@ function voceDraftClean(d) {   // dados lidos do disco são tratados como não c
     qty: Math.max(1, Math.min(99, parseInt(i.qty, 10) || 1)), adj: i.adj === true || undefined, pct: i.adj === true && Number.isFinite(Number(i.pct)) ? Number(i.pct) : (i.adj === true ? null : undefined), base: i.adj === true && typeof i.base === "string" ? i.base.slice(0, 20) : undefined
   }) : null).filter(i => i && i.key && i.label);
   if (!cart.some(i => !i.adj)) return null;
-  return { ts: d.ts, cart, notes: (Array.isArray(d.notes) ? d.notes : []).slice(0, 8).map(x => String(x).slice(0, 120)), notesWa: d.notesWa === true, wa: String(d.wa || "").replace(/\D/g, "").slice(0, 15), name: String(d.name || "").slice(0, 40) };
+  const man = (Array.isArray(d.man) ? d.man : []).slice(0, 40).map(m => m && m.rule ? ({ of: String(m.of || "").slice(0, 40), rule: { pct: Math.max(0, Math.min(100, Number(m.rule.pct) || 0)), off: Math.max(0, Math.min(9999, Number(m.rule.off) || 0)) } }) : null).filter(m => m && m.of && cart.some(i => i.key === m.of) && (m.rule.pct > 0 || m.rule.off > 0));
+  return { ts: d.ts, total: Number.isFinite(Number(d.total)) && Number(d.total) > 0 ? Math.round(Number(d.total) * 100) / 100 : null, man, cart, notes: (Array.isArray(d.notes) ? d.notes : []).slice(0, 8).map(x => String(x).slice(0, 120)), notesWa: d.notesWa === true, wa: String(d.wa || "").replace(/\D/g, "").slice(0, 15), name: String(d.name || "").slice(0, 40) };
 }
 function voceDraftRead() { try { return voceDraftClean(JSON.parse(localStorage.getItem(DRAFT_KEY) || "null")); } catch { return null; } }
 function voceDraftSave() {
   if (!voceDraftReady || voceDraftPending) return;
   try {
     if (!voceCart.length || voceEditing) { localStorage.removeItem(DRAFT_KEY); return; }
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ts: Date.now(), cart: voceCart, notes: voceNotes, notesWa: voceNotesWa, wa: voceWaDigits, name: voceWaName }));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ts: Date.now(), total: voceCartSum(), cart: voceCart.filter(i => !i.promo), man: voceCart.filter(i => i.promo && i.man).map(i => ({ of: i.of, rule: i.rule })), notes: voceNotes, notesWa: voceNotesWa, wa: voceWaDigits, name: voceWaName }));
   } catch { /* sem espaço/bloqueado: a venda segue normal, só sem rascunho */ }
 }
 function voceDraftTotal(d) {
+  if (d.total) return d.total;   // gravado já com promoções/descontos
   const sub = d.cart.reduce((a, i) => a + (i.adj ? 0 : Math.round(i.price * 100) * i.qty), 0);
   return d.cart.reduce((a, i) => a + (i.adj ? (i.pct != null ? Math.round(sub * i.pct / 100) : Math.round(i.price * 100)) : Math.round(i.price * 100) * i.qty), 0) / 100;
 }
@@ -44,7 +46,7 @@ function voceDraftShow() {
 function voceDraftResume() {
   const d = voceDraftPending; if (!d) return;
   voceDraftPending = null; voceDraftReady = true;
-  voceMode = "cart"; jset("peppe-voce-modo", "cart"); voceCart = d.cart; voceUndo = []; voceNotes = d.notes; voceNotesWa = d.notesWa; voceEditing = "";
+  voceMode = "cart"; jset("peppe-voce-modo", "cart"); voceCart = d.cart.concat((d.man || []).map(m => ({ key: "promo:" + m.of, label: "", price: 0, qty: 1, promo: true, man: true, of: m.of, rule: m.rule }))); voceUndo = []; voceNotes = d.notes; voceNotesWa = d.notesWa; voceEditing = "";
   if (d.wa && typeof voceWaPick === "function") voceWaPick(d.wa, d.name);
   if (typeof auditLog === "function") auditLog("draft_resume", { id: "" }, d.cart.length + " linhas");
   voceDraftShow(); renderVoce(); toast(t("dr_resumed"));

@@ -647,3 +647,6 @@ html.boot-solo #page-voce.hidden{display:block!important}
 .pv-coderow .grow{flex:1}
 
 .rc-big{font-size:1.7em;font-weight:800;margin:2px 0 8px}.rc-big.rc-bad{color:#b3261e}#cardPrev.rc-ok{color:var(--accent,#0a7d52);font-weight:700}
+
+.promo-wrap{overflow-x:auto;margin:6px 0}.promo-tb{width:100%;border-collapse:collapse;font-size:.9em}.promo-tb th{text-align:left;font-size:.8em;padding:4px 6px;white-space:nowrap}.promo-tb td{padding:3px 4px;vertical-align:middle}
+.promo-tb input,.promo-tb select{min-width:0;padding:6px}.promo-tb input[type=number]{width:76px}.promo-d{white-space:nowrap}.cart-promo{opacity:.9;font-size:.92em;padding-left:14px}

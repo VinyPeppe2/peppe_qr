@@ -101,8 +101,11 @@ function waGreet(now) { const h = (now instanceof Date ? now : new Date()).getHo
 function waItemsOn(c) { return settings.waItems !== false && Array.isArray(c.rodada) && c.rodada.length > 0; }
 function waText(c, o) {
   const nm = (c.client || "").replace(/\s+/g, " ").trim().split(" "), first = (/^(dona|seu|sr|sra|dr|dra|tia|tio|vo|vovo|padre|pe|irma|irmao|madrinha|padrinho|prima|primo|mae|pai)\.?$/i.test(C.normTxt(nm[0])) && nm[1] ? nm.slice(0, 2).join(" ") : nm[0]) || "", hello = t("wa_hello", { g: waGreet(), n: first ? ", " + first : "" });
-  const lines = waItemsOn(c) ? c.rodada.map(i => "• " + i.qty + "× " + i.label + (c.rodada.length > 1 || i.qty > 1 ? " — " + fmtMoney(i.price * i.qty) : "")).join("\n") : "";
-  const lead = waItemsOn(c) ? t("wa_lead_items", { items: lines, amount: fmtMoney(c.amount) }) : t("wa_lead", { amount: fmtMoney(c.amount), desc: c.desc ? t("wa_desc", { x: c.desc }) : "" });
+  // produtos primeiro, depois «Subtotal», depois os descontos/acréscimos (sem «1×») e o total: o cliente vê o valor cheio e quanto economizou
+  const isAdj = i => Number(i.price) < 0 || /^(Desc\.|Desconto|Acr\.|Acréscimo)/.test(String(i.label)), rod = waItemsOn(c) ? c.rodada : [], prods = rod.filter(i => !isAdj(i)), adjs = rod.filter(isAdj);
+  const sub = prods.reduce((a, i) => a + Math.round(i.price * 100) * i.qty, 0) / 100, saved = -adjs.reduce((a, i) => a + (Number(i.price) < 0 ? Math.round(i.price * 100) * (i.qty || 1) : 0), 0) / 100;
+  const lines = rod.length ? prods.map(i => "• " + i.qty + "× " + i.label + (rod.length > 1 || i.qty > 1 ? " — " + fmtMoney(i.price * i.qty) : "")).concat(adjs.length ? ["", t("wa_subtotal", { v: fmtMoney(sub) })].concat(adjs.map(i => "• " + i.label + " — " + (Number(i.price) < 0 ? "−" : "+") + fmtMoney(Math.abs(i.price * (i.qty || 1))))) : []).join("\n") : "";
+  const lead = (waItemsOn(c) ? t("wa_lead_items", { items: lines, amount: fmtMoney(c.amount) }) : t("wa_lead", { amount: fmtMoney(c.amount), desc: c.desc ? t("wa_desc", { x: c.desc }) : "" })) + (waItemsOn(c) && saved > 0 ? "\n" + t("wa_saved", { v: fmtMoney(saved) }) : "");
   const obsTxt = c.obsWa && c.obs ? "\n\n*Cálculo:*\n" + c.obs : "";
   return t(o && o.split ? "wa_msg_split" : "wa_msg", {
     hello, lead: lead + obsTxt, amount: fmtMoney(c.amount), desc: "", code: c.payload, name: c.name || "", key: c.key || "",

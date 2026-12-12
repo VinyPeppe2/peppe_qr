@@ -99,7 +99,10 @@ function voceCartRender() {
   $("voceModeHint").textContent = on ? "Toque nos botões para somar (cada toque = 1). Ajuste as quantidades e cobre tudo de uma vez." : "Um toque no botão já mostra o QR Pix do valor.";
   box.classList.toggle("hidden", !on || !voceCart.length); if (!on || !voceCart.length) { box.replaceChildren(); return; }
   const editBar = voceEditing ? [el("div", { class: "edit-bar" }, el("span", { class: "grow", text: "✏️ Editando uma venda: ao cobrar, gera um novo Pix e marca o antigo como substituído." }), el("button", { type: "button", class: "small", text: "Cancelar edição", onclick: () => { voceEditing = ""; voceCart = []; voceUndo = []; voceNotes = []; voceNotesWa = false; voceWaDigits = ""; $("voceWaNum").value = ""; renderVoce(); } }))] : [];
-  box.replaceChildren(...editBar, el("div", { class: "cart-rows" }, ...voceCart.map(i => i.adj ? el("div", { class: "cart-row cart-adj" },
+  box.replaceChildren(...editBar, el("div", { class: "cart-rows" }, ...voceCart.map(i => i.promo ? el("div", { class: "cart-row cart-adj cart-promo" },
+    el("span", { class: "grow", text: "↳ " + i.label + (i.man ? " ✋" : " 🏷") }),
+    el("button", { type: "button", "aria-label": "Tirar " + i.label, text: "✕", onclick: () => { voceCart = voceCart.filter(x => x !== i); if (!i.man) voceNoPromo.add(i.of); renderVoce(); } }),
+    el("b", { text: "−" + fmtMoney(Math.abs(i.price)) })) : i.adj ? el("div", { class: "cart-row cart-adj" },
     el("span", { class: "grow", text: i.label }),
     el("button", { type: "button", "aria-label": "Tirar " + i.label, text: "✕", onclick: () => { voceCart = voceCart.filter(x => !x.adj); renderVoce(); } }),
     el("b", { text: (i.price < 0 ? "−" : "+") + fmtMoney(Math.abs(i.price)) })) : el("div", { class: "cart-row" },
@@ -107,6 +110,7 @@ function voceCartRender() {
     el("button", { type: "button", "aria-label": "Menos um " + i.label, text: "−", onclick: () => voceCartAdd(i.key, i.label, i.price, -1) }),
     el("b", { text: String(i.qty) }),
     el("button", { type: "button", "aria-label": "Mais um " + i.label, text: "+", onclick: () => voceCartAdd(i.key, i.label, i.price, 1) }),
+    el("button", { type: "button", class: "small", title: "Desconto neste item", "aria-label": "Desconto neste item: " + i.label, text: "%", onclick: () => mdOpen(i) }),
     el("b", { text: fmtMoney(i.price * i.qty) })))),
     el("div", { class: "cart-total" }, el("span", { text: "Total" }), el("span", { id: "voceCartTotal", text: fmtMoney(voceCartSum()) })),
     el("div", { class: "actions" }, el("button", { id: "voceCartPay", class: "primary", type: "button", text: "Cobrar " + fmtMoney(voceCartSum()), onclick: voceCartPay }), el("button", { id: "voceCartUndo", type: "button", text: "↶ Desfazer último", onclick: voceCartUndo }), el("button", { id: "voceCartClear", type: "button", text: "Limpar", onclick: () => { voceCart = []; voceUndo = []; voceNotes = []; voceNotesWa = false; voceEditing = ""; renderVoce(); } })));
@@ -116,7 +120,9 @@ function voceCartPay() {
   if (!voceCart.length) return;
   if (!(typeof pixProfile !== "undefined" && pixProfile)) { toast(t("voce_need_pix")); voceFocus = false; renderVoce(); go("pix"); return; }
   const tot = voceCartSum(); if (!(tot > 0)) { toast("O total precisa ser maior que zero."); return; }
+  const snap = voceCart.filter(i => !i.adj && !i.promo).map(i => ({ key: i.key, qty: i.qty })), snapPromo = voceCart.filter(i => i.promo).map(i => ({ of: i.of, man: i.man, pid: i.pid, units: i.units }));   // estoque/promoção: o que saiu nesta venda
   if (voceCharge({ desc: voceCartDesc(), items: voceCart.map(i => ({ label: i.label, qty: i.qty, price: i.price })), obs: voceNotes.slice(), obsWa: voceNotesWa }, tot)) {
+    if (typeof stockSale === "function") { try { stockSale(voceCur, snap, snapPromo); } catch (e) { PeppeGuard.log("estoque", e); } }
     if (voceEditing) { const old = charges.find(x => x.id === voceEditing); if (old && !old.received && voceCur && old !== voceCur) { old.cancelled = { at: new Date().toISOString(), reason: "Substituída por nova cobrança", by: voceCur.id }; old.dirty = true; saveCharges(); if (typeof auditLog === "function") auditLog("sale_replace", old, "→ " + voceCur.id); } voceEditing = ""; }
     voceCart = []; voceUndo = []; voceNotes = []; voceNotesWa = false; renderVoce();
   }

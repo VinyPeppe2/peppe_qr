@@ -162,7 +162,7 @@ function salesRender() {
 async function salesEdit(c) {
   if (c.received || c.cancelled) return;
   if (!(await uiConfirm("Editar esta venda?\n\nO Pix antigo continua válido no banco. Ao cobrar de novo, o app gera um NOVO Pix e marca o antigo como substituído. Se o cliente pagar o antigo, você verá no extrato."))) return;
-  const its = Array.isArray(c.rodada) ? c.rodada : [], adj = i => Number(i.price) < 0 || /^(Desconto|Acréscimo)/.test(String(i.label));
+  const its = Array.isArray(c.rodada) ? c.rodada : [], adj = i => Number(i.price) < 0 || /^(Desconto|Acréscimo|Desc\.|Acr\.)/.test(String(i.label));
   voceCart = its.length ? its.map((i, k) => adj(i) ? { key: "adj", label: i.label, price: Number(i.price), qty: 1, adj: true, pct: null } : { key: "e" + k + "-" + String(i.label).toLowerCase().replace(/[^a-z0-9]+/g, ""), label: i.label, price: Number(i.price), qty: Math.max(1, Number(i.qty) | 0) })
     : [{ key: "e0", label: c.desc || "Valor", price: Number(c.amount), qty: 1 }];
   voceNotes = c.obs ? String(c.obs).split("\n").filter(Boolean) : []; voceNotesWa = c.obsWa === true;
