@@ -929,7 +929,7 @@
 
   /* ---------- Backup dos dados locais ---------- */
   const BACKUP_MAX = 4 * 1024 * 1024;
-  const backupKeyOk = k => /^peppe-[a-z]+$/.test(k) && k !== "peppe-cam" && k !== "peppe-cloud";
+  const backupKeyOk = k => /^peppe-[a-z]+$/.test(k) && k !== "peppe-cam" && k !== "peppe-cloud" && k !== "peppe-draft";   // rascunho de venda: só do aparelho, restaurar um velho confundiria
   function backupBuild(entries, version, now) {
     const data = {};
     Object.keys(entries || {}).filter(backupKeyOk).sort().forEach(k => { if (typeof entries[k] === "string") data[k] = entries[k]; });

@@ -147,7 +147,7 @@ function waPreviewOpts(c, tpl) {
   const mode = tpl ? "one" : waModeOf(), has = !!c.payload;
   const payLink = mode === "link" && has && !c.link ? C.payLink(publicBase(), c.payload) : "";
   const split = mode === "split" && has;
-  return { phone: c.phone || "", text: tpl ? tplText(c, tpl) : waText(c, { split, payLink }), who: c.client || "", code: has && mode !== "one" ? c.payload : "", split };
+  return { phone: c.phone || "", text: tpl ? tplText(c, tpl) : waText(c, { split, payLink }), who: c.client || "", code: has && mode !== "one" ? c.payload : "", split, charge: c, tpl: tpl || "" };
 }
 /* Aviso gentil antes de cobrar de novo uma cobrança já marcada como recebida (pode ter pago duas vezes). Devolve true para seguir. */
 async function recvGuard(c) {

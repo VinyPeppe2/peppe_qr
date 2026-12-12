@@ -260,6 +260,7 @@
   <p class="hint" id="voceModeHint"></p>
   <div id="voceGrid" class="voce-grid"></div>
   <div id="voceMulti" class="row hidden" style="gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center"></div>
+  <div id="voceDraftBox" class="edit-bar hidden" role="status"></div>
   <div id="voceCartBox" class="voce-cart hidden"></div>
   <div id="voceTools" class="voce-tools hidden" role="toolbar" aria-label="Ferramentas da venda">
     <button id="voceToolWa" type="button" class="tool" aria-expanded="false" data-i18n-label="tt_wa"><span class="ti">📱</span><span class="tb" id="voceBadgeWa"></span></button>
@@ -860,8 +861,24 @@
     <textarea id="pvText" class="rv-note" rows="10" spellcheck="true" aria-label="Mensagem"></textarea>
     <p class="hint" data-i18n="pv_hint"></p>
     <p id="pvStep" class="hint" role="status" style="font-weight:700"></p>
-    <div id="pvCodeBox" class="pv-coderow hidden"><span id="pvCodeTitle" class="hint grow"></span><button id="pvCodeSend" class="small" type="button" data-i18n="pv_code_open"></button></div>
+    <div class="pv-coderow"><span id="pvCodeTitle" class="hint grow"></span><button id="pvPhoneBtn" class="small" type="button" data-i18n="pv_ph_btn" data-i18n-label="pv_ph_tt"></button><span id="pvCodeBox" class="hidden"><button id="pvCodeSend" class="small" type="button" data-i18n="pv_code_open"></button></span></div>
     <div class="actions"><button id="pvShare" type="button" class="hidden" data-i18n="pv_share"></button><button id="pvCopy" type="button" data-i18n="copy"></button><button id="pvSend" class="primary" type="button" data-i18n="pv_send"></button></div>
+  </div>
+</div>
+<div id="pvPhoneModal" class="modal hidden" style="z-index:86" role="dialog" aria-modal="true" aria-labelledby="pvPhT">
+  <div class="modal-card">
+    <div class="history-head"><h2 id="pvPhT" style="margin:0" data-i18n="pv_ph_title"></h2><button id="pvPhClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
+    <p id="pvPhCur" class="hint"></p>
+    <input id="pvPhFind" type="search" autocomplete="off" data-i18n-ph="pv_ph_find_ph" data-i18n-label="pv_ph_find_ph">
+    <div id="pvPhRes" class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"></div>
+    <div id="pvPhForm" class="hidden">
+      <label for="pvPhName" class="hint" data-i18n="cl_wa_name_lbl"></label>
+      <input id="pvPhName" type="text" maxlength="40" autocomplete="off" data-i18n-ph="cl_wa_name_ph">
+      <label for="pvPhNum" class="hint" data-i18n="pv_ph_num"></label>
+      <input id="pvPhNum" type="tel" inputmode="tel" autocomplete="off" placeholder="(14) 99999-0000">
+      <p id="pvPhKnown" class="hint" role="status"></p>
+      <div class="actions"><button id="pvPhSave" class="primary" type="button" data-i18n="pv_ph_save"></button></div>
+    </div>
   </div>
 </div>
 <div id="pvCodeModal" class="modal hidden" style="z-index:86" role="dialog" aria-modal="true" aria-labelledby="pvCodeModalT">
@@ -985,6 +1002,7 @@
 <script src="js/recurring.js"></script>
 <script src="js/voce.js"></script>
 <script src="js/voceclientes.js"></script>
+<script src="js/rascunho.js"></script>
 <script src="js/vendas.js"></script>
 <script src="js/loja.js"></script>
 <script src="js/sync.js"></script>
