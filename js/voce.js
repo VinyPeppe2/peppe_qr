@@ -226,6 +226,10 @@ PeppeGuard.step("voce#1", () => {
   $("voceMenuOcr").onclick = () => { qClose(); otOpen(); };
   $("voceMenuProofs").onclick = () => { qClose(); painelOpen(); };
   $("voceMenuAll").onclick = () => { qClose(); voceFocus = false; renderVoce(); go("settings"); };
+  // atalhos para as outras abas (no modo simples elas ficam escondidas); «Ler QR» já começa a ler. Só aparecem as abas ligadas em Ajustes.
+  const goRefresh = () => document.querySelectorAll("#voceMenu [data-go]").forEach(b => b.classList.toggle("hidden", !C.pageEnabled(b.dataset.go, settings.features)));
+  ["voceFocusMenu", "voceToolMenu"].forEach(id => $(id).addEventListener("click", goRefresh)); goRefresh();
+  document.querySelectorAll("#voceMenu [data-go]").forEach(b => { b.onclick = async () => { qClose(); voceFocus = false; renderVoce(); await go(b.dataset.go); if (b.dataset.go === "read") { try { $("startBtn").click(); } catch (e) { PeppeGuard.log("voce:ler", e); } } }; });
   const toolToggle = k => () => { voceTool = voceTool === k ? "" : k; renderVoce(); if (voceTool === "wa") $("voceWaNum").focus(); if (voceTool === "adj") $("voceAdjVal").focus(); };
   $("voceToolWa").onclick = toolToggle("wa"); $("voceToolAdj").onclick = toolToggle("adj");
   $("voceToolCalc").onclick = () => calcOpen(); $("voceToolSales").onclick = () => { if (typeof salesOpen === "function") salesOpen("list"); };
