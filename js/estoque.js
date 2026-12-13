@@ -119,10 +119,46 @@ function stockRender() {
   const last = stock.mv.slice(-12).reverse();
   $("stockHist").replaceChildren(...(last.length ? [el("p", { class: "hint", style: "font-weight:700;margin:8px 0 2px", text: t("stk_hist") })] : []), ...last.map(m => el("div", { class: "hint", text: fmtDateTime(m.ts) + " · " + stockLabel(m.k) + " · " + (m.q > 0 ? "+" : "") + m.q + " · " + t("stk_why_" + m.why) })));
 }
+
+/* ---------- fechamento do estoque: inicial + entradas − vendas − brindes − perdas ± contagem = final ---------- */
+function stockClosing(kind, now) {
+  let a = 0, b = Infinity;
+  if (kind && kind !== "all") { const r = C.periodRange(kind, now || new Date()); a = r[0].getTime(); b = r[1].getTime(); }
+  const ts = v => { const x = new Date(v).getTime(); return Number.isFinite(x) ? x : 0; };
+  const keys = [...new Set([...Object.keys(stock.on).filter(k => stock.on[k] === true), ...stock.mv.map(m => m.k)])].filter(k => stock.on[k] === true);
+  return keys.map(k => {
+    const r = { k, label: stockLabel(k), ini: 0, ent: 0, vend: 0, brin: 0, perda: 0, ajuste: 0 };
+    stock.mv.filter(m => m.k === k).forEach(m => { const x = ts(m.ts); if (x < a) r.ini += m.q; else if (x < b) { if (m.why === "perda") r.perda += -m.q; else if (m.why === "ajuste") r.ajuste += m.q; else r.ent += m.q; } });
+    stockLive().forEach(c => (c.stk || []).forEach(sl => { if (sl.k !== k) return; const x = ts(c.ts), q = Number(sl.q) || 0; if (x < a) r.ini -= q; else if (x < b) { if (sl.g) r.brin += q; else r.vend += q; } }));
+    r.fim = r.ini + r.ent + r.ajuste - r.perda - r.vend - r.brin;
+    return r;
+  });
+}
+function stockCloseOpen(kind) {
+  kind = kind || "day"; const old = document.getElementById("stockCloseModal"); if (old) old.remove();
+  const rows = stockClosing(kind), close = () => { m.remove(); document.removeEventListener("keydown", esc); }, esc = e => { if (e.key === "Escape") close(); };
+  const per = el("select", { "aria-label": t("stk_cl_period") }, ...[["day", "stk_cl_day"], ["week", "stk_cl_week"], ["month", "stk_cl_month"], ["all", "stk_cl_all"]].map(([v, k]) => el("option", { value: v, text: t(k) }))); per.value = kind; per.onchange = () => stockCloseOpen(per.value);
+  const cols = ["pm_c_item", "stk_cl_ini", "stk_cl_ent", "stk_cl_vend", "stk_cl_brin", "stk_cl_perda", "stk_cl_ajuste", "stk_cl_fim"];
+  const n = v => (v > 0 ? "+" : "") + v, tbl = rows.length ? el("div", { class: "promo-wrap" }, el("table", { class: "promo-tb stk-close" },
+    el("thead", {}, el("tr", {}, ...cols.map(k => el("th", { text: t(k) })))),
+    el("tbody", {}, ...rows.map(r => el("tr", {}, el("td", { "data-label": t("pm_c_item"), text: r.label }), el("td", { "data-label": t("stk_cl_ini"), text: String(r.ini) }), el("td", { "data-label": t("stk_cl_ent"), text: r.ent ? "+" + r.ent : "0" }), el("td", { "data-label": t("stk_cl_vend"), text: r.vend ? "−" + r.vend : "0" }), el("td", { "data-label": t("stk_cl_brin"), text: r.brin ? "−" + r.brin : "0" }), el("td", { "data-label": t("stk_cl_perda"), text: r.perda ? "−" + r.perda : "0" }), el("td", { "data-label": t("stk_cl_ajuste"), class: r.ajuste ? "promo-neg" : "", text: r.ajuste ? n(r.ajuste) : "0" }), el("td", { "data-label": t("stk_cl_fim"), class: r.fim < 0 ? "promo-neg" : "", text: String(r.fim) })))))) : el("p", { class: "hint", text: t("stk_cl_none") });
+  const m = el("div", { id: "stockCloseModal", class: "modal", style: "z-index:95", role: "dialog", "aria-modal": "true", "aria-label": t("stk_cl_title") },
+    el("div", { class: "modal-card", style: "max-width:860px" },
+      el("div", { class: "history-head", style: "flex-direction:row;flex-wrap:nowrap;justify-content:space-between;align-items:center" }, el("h2", { style: "margin:0", text: "📊 " + t("stk_cl_title") }), el("button", { type: "button", class: "small", style: "width:auto", text: "✕", "aria-label": t("rev_close"), onclick: close })),
+      el("p", { class: "hint", text: t("stk_cl_hint") }), el("label", {}, el("span", { text: t("stk_cl_period") }), per), tbl,
+      el("div", { class: "actions" }, el("button", { type: "button", text: "⬇ CSV", onclick: () => stockCloseCsv(rows) }), el("button", { type: "button", class: "primary", text: t("pm_done"), onclick: close }))));
+  m.addEventListener("click", e => { if (e.target === m) close(); }); document.addEventListener("keydown", esc); document.body.append(m);
+}
+function stockCloseCsv(rows) {
+  const q = x => '"' + String(x).replace(/"/g, '""') + '"', head = ["item", "inicial", "entradas", "vendas", "brindes", "perdas", "contagem_ajustes", "final"];
+  const csv = "\ufeff" + [head.map(q).join(";")].concat(rows.map(r => [r.label, r.ini, r.ent, r.vend, r.brin, r.perda, r.ajuste, r.fim].map(q).join(";"))).join("\r\n");
+  const a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: "fechamento-estoque-" + new Date().toISOString().slice(0, 10) + ".csv" }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
 function stockOpen() { stockRender(); $("stockModal").classList.remove("hidden"); }
 
 PeppeGuard.step("estoque#1", () => {
   $("voceMenuStock").onclick = () => { $("voceMenu").classList.add("hidden"); stockOpen(); };
+  $("stockCloseBtn").onclick = () => stockCloseOpen("day");
   $("setStockOpen").onclick = stockOpen; $("stockClose").onclick = () => $("stockModal").classList.add("hidden");
   $("stockDone").onclick = () => { $("stockModal").classList.add("hidden"); toast(t("pm_saved")); };
   $("stockOnSw").onchange = e => { settings.stockOn = e.target.checked; saveSettings(); $("setStockOn").checked = e.target.checked; stockRender(); };

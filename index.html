@@ -414,7 +414,7 @@
     <div class="field"><label for="pixAmount" data-i18n="pix_amount_label"></label><input id="pixAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div>
     <div class="field"><label for="pixClient" data-i18n="cl_label"></label><select id="pixClient"></select></div>
     <div id="pixNewClient" class="field-row hidden">
-      <div class="field"><label for="pixClientName" data-i18n="cl_name"></label><input id="pixClientName" type="text" maxlength="40" autocomplete="off"></div>
+      <div class="field"><label for="pixClientName" data-i18n="cl_name"></label><input id="pixClientName" type="text" maxlength="40" autocomplete="off" data-i18n-ph="cl_ph_name"></div>
       <div class="field"><label for="pixClientPhone" data-i18n="pix_phone_label"></label><input id="pixClientPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="(11) 99999-0000"></div>
       <div class="field"><label for="pixClientCpf" data-i18n="cl_cpf"></label><input id="pixClientCpf" type="text" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00"><span class="hint" id="pixClientCpfHint"></span></div>
       <button id="clientSave" class="small" type="button" data-i18n="cl_save"></button>
@@ -800,6 +800,8 @@
       <h3 data-i18n="set_backup"></h3>
       <p class="hint warn" data-lite="only"><b>Seus dados ficam só neste aparelho</b> (não há servidor). Se limpar os dados do navegador ou trocar de celular, perde tudo. Toque em <b>Exportar</b> de vez em quando e guarde o arquivo.</p>
       <p class="hint" data-i18n="set_backup_desc"></p>
+      <label class="field"><span data-i18n="bkr_set"></span><select id="setBkRemind"><option value="0" data-i18n="bkr_o0"></option><option value="1" data-i18n="bkr_o1"></option><option value="3" data-i18n="bkr_o3"></option><option value="7" data-i18n="bkr_o7"></option></select></label>
+      <p class="hint" id="bkLast"></p>
       <div class="row"><button id="bkExport" class="small primary" type="button" data-i18n="bk_export"></button><button id="bkImport" class="small" type="button" data-i18n="bk_import"></button></div>
       <input id="bkFile" type="file" accept="application/json,.json" class="hidden">
     </div>
@@ -820,6 +822,7 @@
 </div>
 <div id="imgHost" aria-hidden="true"></div>
 <div id="errBar" class="err-bar hidden" role="alert"><span id="errText"></span> <button id="errOpen" class="small" type="button"></button> <button id="errClose" class="small" type="button"></button></div>
+<div id="bkBar" class="update-bar bk-bar hidden" role="status"><span id="bkBarText"></span> <button id="bkBarNow" class="small primary" type="button" data-i18n="bkr_now"></button> <button id="bkBarLater" class="small" type="button" data-i18n="bkr_later"></button></div>
 <div id="updateBar" class="update-bar hidden" role="status"><span data-i18n="upd_text"></span> <button id="updateBtn" class="small primary" data-i18n="upd_btn"></button></div>
 <div id="dlgModal" class="modal dlg hidden" role="alertdialog" aria-modal="true" aria-labelledby="dlgMsg"><div class="modal-card dlg-card">
   <p id="dlgMsg" class="dlg-msg"></p>
@@ -941,7 +944,7 @@
     <div id="stockBody"></div>
     <p id="stockNeg" class="hint hidden" style="color:#b3261e;font-weight:700" data-i18n="stk_neg"></p>
     <div id="stockHist"></div>
-    <div class="actions"><button id="stockDone" class="primary" type="button" data-i18n="pm_done"></button></div>
+    <div class="actions"><button id="stockCloseBtn" type="button" data-i18n="stk_cl_btn"></button><button id="stockDone" class="primary" type="button" data-i18n="pm_done"></button></div>
   </div>
 </div>
 <div id="pvPhoneModal" class="modal hidden" style="z-index:86" role="dialog" aria-modal="true" aria-labelledby="pvPhT">
@@ -1092,6 +1095,7 @@
 <script src="js/promocoes.js"></script>
 <script src="js/estoque.js"></script>
 <script src="js/brindes.js"></script>
+<script src="js/lembrete.js"></script>
 <script src="js/vendas.js"></script>
 <script src="js/loja.js"></script>
 <script src="js/sync.js"></script>

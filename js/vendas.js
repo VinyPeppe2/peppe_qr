@@ -105,6 +105,10 @@ function salesDashEl(kind, src) {
   const d = C.salesDash(src || charges, new Date(), kind), k = d.cards, box = el("div", { class: "sales-dash" });
   const card = (v, l) => el("div", { class: "stat" }, el("b", { text: v }), el("span", { text: l }));
   box.append(el("div", { class: "stats" }, card(String(k.n), "vendas"), card(fmtMoney(k.total), "vendido"), card(fmtMoney(k.liquido), "recebido (líquido)"), card(fmtMoney(k.pendente), "aguardando"), card(fmtMoney(k.ticket), "ticket médio"), card(fmtMoney(k.devolvido), "devolvido")));
+  try {   // quanto entrou por forma de pagamento (Pix, dinheiro, cartão, outro) — só vendas que continuam valendo
+    const cs = C.closingSummary((src || charges).filter(c => !c.cancelled), new Date(), kind), bm = cs.byMethod || {}, names = [["pix", "Pix"], ["dinheiro", "💵 Dinheiro"], ["cartao", "💳 Cartão"], ["outro", "Outro"]], tot = names.reduce((a, [m]) => a + (bm[m] || 0), 0);
+    if (tot > 0) box.append(el("div", { class: "stats sales-methods" }, ...names.filter(([m]) => bm[m]).map(([m, l]) => card(fmtMoney(bm[m]), l)), card(fmtMoney(tot), "Total recebido")));
+  } catch (e) { PeppeGuard.log("vendas:formas", e); }
   if (k.nCancel) box.append(el("p", { class: "hint", text: k.nCancel + " venda(s) cancelada(s)/substituída(s) fora das contas." }));
   if (!k.n) { box.append(el("p", { class: "hint", text: "Sem vendas neste período." })); return box; }
   box.append(el("div", { class: "chart-block" }, el("h3", { text: "Linha do tempo" }), svLine(d.timeline), el("div", { class: "legend" }, el("span", {}, el("i", { class: "dot", style: "background:" + svColors[1] }), " vendido (acumulado)"), el("span", {}, el("i", { class: "dot", style: "background:" + svColors[0] }), " recebido (acumulado)"))));

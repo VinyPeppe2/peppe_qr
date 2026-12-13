@@ -64,6 +64,7 @@ $("bkExport").onclick = () => {
   const b = C.backupBuild(entries, APP_VERSION);
   if (!Object.keys(b.data).length) { toast(t("bk_empty")); return; }
   downloadBlob(new Blob([JSON.stringify(b)], { type: "application/json" }), "peppe-backup-" + new Date().toISOString().slice(0, 10) + ".json");
+  settings.lastBackup = new Date().toISOString(); settings.bkSnooze = ""; saveSettings(); if (typeof bkRemindCheck === "function") bkRemindCheck();
   toast(t("bk_done", { n: Object.keys(b.data).length }));
 };
 $("bkImport").onclick = () => $("bkFile").click();

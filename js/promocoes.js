@@ -81,7 +81,7 @@ function promoRender() {
     el("tbody", {}, ...promos.map(p => {
       const sel = el("select", { "aria-label": t("pm_c_item") }, ...(items.some(x => x.key === p.key) ? [] : [el("option", { value: p.key, text: t("pm_gone") })]), ...items.map(x => el("option", { value: x.key, text: x.label })));
       sel.value = p.key; sel.onchange = () => { p.key = sel.value; upd(); promoRender(); };
-      const val = el("input", { type: "number", min: "0", step: "0.01", inputmode: "decimal", value: String(p.off > 0 ? p.off : p.pct || ""), "aria-label": t("pm_c_disc") });
+      const val = el("input", { type: "number", min: "0", step: "0.01", inputmode: "decimal", value: String(p.off > 0 ? p.off : p.pct || ""), placeholder: t("pm_ph_disc"), "aria-label": t("pm_c_disc") });
       const unit = el("select", { "aria-label": t("pm_unit") }, el("option", { value: "p", text: "%" }), el("option", { value: "r", text: "R$" })); unit.value = p.off > 0 ? "r" : "p";
       const apply = () => { const v = Math.max(0, Number(String(val.value).replace(",", ".")) || 0); if (unit.value === "r") { p.off = v; p.pct = 0; } else { p.pct = Math.min(100, v); p.off = 0; } upd(); st.textContent = promoStatus(p); };
       val.oninput = apply; unit.onchange = apply;
@@ -95,7 +95,7 @@ function promoRender() {
       const from = hm(p.from, t("pm_c_from")), to = hm(p.to, t("pm_c_to"));
       const on = el("input", { type: "checkbox", class: "sw", role: "switch", "aria-label": t("pm_c_on") }); on.checked = p.on !== false;
       const st = el("span", { class: "hint", text: promoStatus(p) });
-      const qty = el("input", { type: "number", min: "0", step: "1", inputmode: "numeric", value: p.qty > 0 ? String(p.qty) : "", placeholder: (typeof stockCtl === "function" && stockCtl(p.key)) ? t("pm_qty_auto") : "∞", "aria-label": t("pm_c_qty") }), qinfo = el("div", { class: "hint", text: "" });
+      const qty = el("input", { type: "number", min: "0", step: "1", inputmode: "numeric", value: p.qty > 0 ? String(p.qty) : "", placeholder: (typeof stockCtl === "function" && stockCtl(p.key)) ? t("pm_qty_auto") : t("pm_ph_qty"), "aria-label": t("pm_c_qty") }), qinfo = el("div", { class: "hint", text: "" });
       const qtxt = () => { const q = typeof promoQty === "function" ? promoQty(p) : p.qty; qinfo.textContent = q > 0 && typeof promoUsed === "function" ? t("pm_qty_info", { u: String(promoUsed(p.id)), c: String(promoCap(p)), q: String(q) }) : ""; };
       qtxt(); qty.oninput = () => { p.qty = Math.max(0, Math.round(Number(qty.value) || 0)); p.release = false; p.asked = false; upd(); qtxt(); };
       const stk = el("div", { class: "promo-stk" });   // estoque do item aqui mesmo (é o mesmo estoque da janela 📦: mexe no mesmo lugar)

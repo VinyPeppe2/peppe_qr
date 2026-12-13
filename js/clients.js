@@ -29,12 +29,44 @@ function renderClients() {
   const list = $("savedList"); list.replaceChildren();
   if (!clients.length && !freqItems.length) { list.append(el("p", { class: "hint", text: t("sv_empty") })); return; }
   clients.forEach(c => list.append(el("div", { class: "sv-row" }, el("span", { text: "👤 " + c.name + (c.phone ? " · " + c.phone : "") + (c.cpf ? " · CPF " + C.maskCpfDisplay(c.cpf) : "") }),
-    el("button", { class: "small", type: "button", text: "🗑", title: t("cl_arch_btn"), "aria-label": t("cl_arch_btn"), onclick: () => clientArchive(c) }))));
+    el("span", {}, el("button", { class: "small", type: "button", text: "✏️", title: t("cl_edit_btn"), "aria-label": t("cl_edit_btn") + ": " + c.name, onclick: () => clientEdit(c) }),
+      el("button", { class: "small", type: "button", text: "🗑", title: t("cl_arch_btn"), "aria-label": t("cl_arch_btn"), onclick: () => clientArchive(c) })))));
   clientsArch.forEach(c => list.append(el("div", { class: "sv-row", style: "opacity:.75" }, el("span", { text: "🗄 " + c.name + (c.phone ? " · " + c.phone : "") + " · " + t("cl_arch_label") }),
     el("span", {}, el("button", { class: "small", type: "button", text: "↩", title: t("cl_restore"), "aria-label": t("cl_restore"), onclick: () => clientRestore(c) }),
       el("button", { class: "small", type: "button", text: "🗑", title: t("cl_del_forever"), "aria-label": t("cl_del_forever"), onclick: () => clientErase(c) })))));
   freqItems.forEach(i => list.append(el("div", { class: "sv-row" }, el("span", { text: "★ " + (i.desc || t("ch_noname")) + " · " + fmtMoney(i.amount) }),
     el("button", { class: "small", type: "button", text: "🗑", "aria-label": t("ch_del"), onclick: async () => { if (!(await uiConfirm(t("sv_del_confirm"), { danger: true }))) return; freqItems = freqItems.filter(x => x !== i); saveItems(); renderClients(); } }))));
+}
+/* ---- Editar cliente (nome, telefone, CPF) ---- */
+function clientEdit(c) {
+  const old = document.getElementById("clEditModal"); if (old) old.remove();
+  const name = el("input", { type: "text", maxlength: "40", value: c.name, placeholder: t("cl_ph_name"), autocomplete: "off", "aria-label": t("cl_edit_name") });
+  const phone = el("input", { type: "tel", inputmode: "tel", value: c.phone || "", placeholder: t("cl_ph_phone"), autocomplete: "off", "aria-label": t("cl_edit_phone") });
+  const cpf = el("input", { type: "text", inputmode: "numeric", value: c.cpf || "", placeholder: t("cl_ph_cpf"), autocomplete: "off", "aria-label": t("cl_edit_cpf") });
+  phone.oninput = () => { const m = C.phoneMask(phone.value); if (m !== phone.value) phone.value = m; };
+  cpf.oninput = () => { const m = C.cpfMask(cpf.value.replace(/\D/g, "").slice(0, 11)); if (m !== cpf.value) cpf.value = m; };
+  const msg = el("p", { class: "hint", style: "color:#b3261e;font-weight:700", role: "alert" });
+  const close = () => { m.remove(); document.removeEventListener("keydown", esc); }, esc = e => { if (e.key === "Escape") close(); };
+  const save = async () => {
+    const nm = name.value.replace(/\s+/g, " ").trim().slice(0, 40), digits = cpf.value.replace(/\D/g, "");
+    if (!nm) { msg.textContent = t("cl_need_name"); name.focus(); return; }
+    if (digits && !C.cpfValid(digits)) { msg.textContent = t("kv_cpf_bad"); cpf.focus(); return; }
+    if (clients.some(x => x !== c && x.name.toLowerCase() === nm.toLowerCase())) { msg.textContent = t("cl_edit_dup"); name.focus(); return; }
+    const oldName = c.name; let renameSales = false;
+    if (nm !== oldName && charges.some(x => x && x.client === oldName)) renameSales = await uiConfirm(t("cl_edit_sales_ask", { a: oldName, b: nm }), { ok: t("cl_edit_yes"), cancel: t("cl_edit_no") });
+    c.name = nm; c.phone = phone.value.trim(); if (digits) c.cpf = C.cpfMask(digits); else delete c.cpf;
+    clients.sort((a, b) => a.name.localeCompare(b.name)); saveClients();
+    if (renameSales) { charges.forEach(x => { if (x && x.client === oldName) { x.client = nm; x.dirty = true; } }); saveCharges(); }
+    if (typeof auditLog === "function") auditLog("client_edit", { id: c.id }, (oldName === nm ? nm : oldName + " > " + nm).slice(0, 100));
+    close(); renderClients(); if (typeof voceClientsRender === "function") voceClientsRender(); if (typeof voceWaKnown === "function") voceWaKnown(); toast(t("cl_edit_saved"));
+  };
+  const lab = (k, ctl) => el("label", {}, el("span", { text: t(k) }), ctl);
+  const m = el("div", { id: "clEditModal", class: "modal", style: "z-index:95", role: "dialog", "aria-modal": "true", "aria-label": t("cl_edit_btn") },
+    el("div", { class: "modal-card", style: "max-width:460px" },
+      el("div", { class: "history-head", style: "flex-direction:row;flex-wrap:nowrap;justify-content:space-between;align-items:center" }, el("h2", { style: "margin:0", text: "✏️ " + t("cl_edit_btn") }), el("button", { type: "button", class: "small", style: "width:auto", text: "✕", "aria-label": t("rev_close"), onclick: close })),
+      lab("cl_edit_name", name), lab("cl_edit_phone", phone), lab("cl_edit_cpf", cpf), msg,
+      el("div", { class: "actions" }, el("button", { type: "button", text: t("cl_edit_cancel"), onclick: close }), el("button", { type: "button", class: "primary", text: t("cl_edit_save"), onclick: save }))));
+  m.addEventListener("click", e => { if (e.target === m) close(); }); document.addEventListener("keydown", esc); document.body.append(m); name.focus();
 }
 // quem chama o cliente escolhido (usado ao gerar a cobrança)
 const currentClient = () => clients.find(c => c.id === $("pixClient").value) || null;

@@ -107,11 +107,14 @@ function waText(c, o) {
   const lines = rod.length ? prods.map(i => "• " + i.qty + "× " + i.label + (rod.length > 1 || i.qty > 1 ? " — " + fmtMoney(i.price * i.qty) : "")).concat(adjs.length ? ["", t("wa_subtotal", { v: fmtMoney(sub) })].concat(adjs.map(i => "• " + i.label + " — " + (Number(i.price) < 0 ? "−" : "+") + fmtMoney(Math.abs(i.price * (i.qty || 1))))) : []).join("\n") : "";
   const lead = (waItemsOn(c) ? t("wa_lead_items", { items: lines, amount: fmtMoney(c.amount) }) : t("wa_lead", { amount: fmtMoney(c.amount), desc: c.desc ? t("wa_desc", { x: c.desc }) : "" })) + (waItemsOn(c) && saved > 0 ? "\n" + t("wa_saved", { v: fmtMoney(saved) }) : "") + (Array.isArray(c.gifts) && c.gifts.length ? "\n" + c.gifts.map(x => t("wa_gift", { n: String(x.n), x: x.label })).join("\n") : "");
   const obsTxt = c.obsWa && c.obs ? "\n\n*Cálculo:*\n" + c.obs : "";
+  // O WhatsApp dobra mensagens longas («Ler mais») e corta o link no meio, e aí o link abre «página não encontrada».
+  // Por isso o link vai logo depois da conta; se a conta for grande, vai antes dela. Sempre dentro dos primeiros caracteres.
+  const linkTxt = (c.link || (o && o.payLink)) ? t("wa_link", { l: c.link || o.payLink }) : "", headLen = String(hello).length + lead.length + obsTxt.length + linkTxt.length, early = headLen <= 600;
   return t(o && o.split ? "wa_msg_split" : "wa_msg", {
-    hello, lead: lead + obsTxt, amount: fmtMoney(c.amount), desc: "", code: c.payload, name: c.name || "", key: c.key || "",
+    hello: linkTxt && !early ? hello + linkTxt + "\n" : hello, lead: lead + obsTxt + (early ? linkTxt : ""), amount: fmtMoney(c.amount), desc: "", code: c.payload, name: c.name || "", key: c.key || "",
     ref: c.ref ? t("wa_ref", { r: c.ref }) : "", due: c.due ? t("wa_due", { d: fmtDate(c.due, true) }) : "",
     valid: c.expiresAt ? t("wa_valid", { d: fmtDateTime(c.expiresAt) }) : "",
-    link: (c.link || (o && o.payLink)) ? t("wa_link", { l: c.link || o.payLink }) : ""
+    link: ""
   });
 }
 /* ---- Modelos de mensagem (cobrança leve) ---- */
