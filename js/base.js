@@ -57,7 +57,7 @@ async function atualizarApp() {
   try { if (window.caches) for (const k of await caches.keys()) if (k !== "peppe-auth") await caches.delete(k); } catch { /* sem cache */ }
   const u = new URL(location.href); u.searchParams.delete("atualizar"); u.searchParams.set("v", Date.now().toString(36)); location.replace(u.toString());
 }
-const APP_VERSION = "6.94.0";
+const APP_VERSION = "6.99.0";
 function loadExpected() {
   const e = jget("peppe-expected", null), out = { items: [] };
   if (e && Array.isArray(e.items)) e.items.slice(0, C.INV_CAP).forEach(x => {
@@ -135,6 +135,9 @@ function el(tag, attrs, ...kids) {
 }
 /* Diálogos próprios (js/dialog.js); se o módulo faltar, cai nos do navegador */
 const uiConfirm = (msg, o) => window.PeppeDialog ? window.PeppeDialog.confirm(msg, o) : Promise.resolve(window.confirm(msg));
+/* Aviso ao fechar Promoções/Brindes: regras ligadas sem prazo (dia/hora) ou sem limite ficam abertas até você desligar à mão.
+ * rows = [{name, nowin, nolim}] → true = quer voltar e ajustar; false = deixar assim mesmo. */
+const ruleGuardAsk = rows => uiConfirm([t("grd_intro"), ""].concat(rows.map(r => "• " + r.name + " — " + [r.nowin ? t("grd_nowin") : "", r.nolim ? t("grd_nolim") : ""].filter(Boolean).join("; ")), ["", t("grd_tip")]).join("\n"), { ok: t("grd_back"), cancel: t("grd_keep") });
 const uiPrompt = (msg, def, o) => window.PeppeDialog ? window.PeppeDialog.prompt(msg, def, o) : Promise.resolve(window.prompt(msg, def || ""));
 let toastTimer = null;
 function toast(m, ms) {

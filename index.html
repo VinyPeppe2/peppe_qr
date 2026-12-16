@@ -35,7 +35,7 @@
     <div id="otWork" class="hidden">
       <div id="otBusy" class="pr-busy hidden" role="status" aria-live="polite"><div class="pr-bar"><i></i></div><span id="otBusyTxt"></span> <button id="otStop" class="small" type="button" data-i18n="pr_stop"></button></div>
       <p id="otMsg" class="hint" role="status" aria-live="polite"></p>
-      <div id="otPagesRow" class="hidden" style="display:flex;gap:6px;align-items:center;margin:4px 0"><label for="otPages" class="hint" data-i18n="pr_pages_lbl"></label><input id="otPages" type="text" style="max-width:9em" autocomplete="off"><button id="otPagesGo" class="small" type="button" data-i18n="pr_pages_go"></button></div>
+      <div id="otPagesRow" class="hidden" style="display:flex;gap:6px;align-items:center;margin:4px 0"><label for="otPages" class="hint" data-i18n="pr_pages_lbl"></label><input id="otPages" type="text" style="max-width:9em" autocomplete="off" data-i18n-ph="ph_pages"><button id="otPagesGo" class="small" type="button" data-i18n="pr_pages_go"></button></div>
       <div class="pr-ck">
         <div id="otPhoto" class="pr-ck-photo hidden"><div class="pr-ck-img"><img id="otImg" alt=""><div id="otBoxes"></div></div></div>
         <div>
@@ -55,7 +55,7 @@
     <p id="payInfo" class="hint" role="status"></p>
     <label><span data-i18n="pay_method"></span>
       <select id="payMethod"><option value="dinheiro" data-i18n="pay_m_dinheiro"></option><option value="cartao" data-i18n="pay_m_cartao"></option><option value="pix" data-i18n="pay_m_pix"></option><option value="outro" data-i18n="pay_m_outro"></option></select></label>
-    <label><span data-i18n="pay_amt"></span><input id="payAmt" type="text" inputmode="numeric" autocomplete="off"></label>
+    <label><span data-i18n="pay_amt"></span><input id="payAmt" type="text" inputmode="numeric" autocomplete="off" data-i18n-ph="ph_payamt"></label>
     <div class="actions"><button id="payOk" class="primary" type="button" data-i18n="pay_ok"></button><button id="payCancel" type="button" data-i18n="pr_part_no"></button></div>
   </div>
 </div>
@@ -285,7 +285,7 @@
   </div>
   <div id="voceFreeBox" class="field-row hidden"><div class="field"><label for="voceFreeAmount" data-i18n="pix_amount_label"></label><input id="voceFreeAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div><div class="actions" style="align-self:end"><button id="voceFreeGo" class="primary" type="button">Cobrar Pix agora</button><button id="voceFreeAdd" type="button">＋ Somar à conta</button></div></div>
   <div id="voceForm" class="hidden">
-    <div class="field-row"><div class="field"><label for="voceLabel" data-i18n="voce_label"></label><input id="voceLabel" type="text" maxlength="24" autocomplete="off"></div>
+    <div class="field-row"><div class="field"><label for="voceLabel" data-i18n="voce_label"></label><input id="voceLabel" type="text" maxlength="24" autocomplete="off" data-i18n-ph="ph_voce_label"></div>
     <div class="field"><label for="voceAmount" data-i18n="voce_amount"></label><input id="voceAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div></div>
     <button id="voceAddBtn" type="button" data-i18n="voce_add"></button>
   </div>
@@ -306,14 +306,14 @@
     <div class="actions"><button id="lojaFinish" class="primary" type="button" data-i18n="lj_finish"></button><button id="lojaClear" type="button" data-i18n="lj_clear"></button></div>
   </div>
   <div id="lojaProd" class="hidden">
-    <div class="field-row"><div class="field"><label for="ljName" data-i18n="lj_p_name"></label><input id="ljName" type="text" maxlength="40" autocomplete="off"></div>
+    <div class="field-row"><div class="field"><label for="ljName" data-i18n="lj_p_name"></label><input id="ljName" type="text" maxlength="40" autocomplete="off" data-i18n-ph="ph_lj_name"></div>
     <div class="field"><label for="ljPrice" data-i18n="lj_p_price"></label><input id="ljPrice" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div>
     <div class="field"><label for="ljCost">Custo (quanto você paga por unidade)</label><input id="ljCost" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div></div>
-    <div class="field-row"><div class="field"><label for="ljGroup" data-i18n="lj_p_group"></label><input id="ljGroup" type="text" maxlength="24" list="ljGroupList" autocomplete="off"><datalist id="ljGroupList"></datalist></div>
-    <div class="field"><label for="ljQty0" data-i18n="lj_p_qty0"></label><input id="ljQty0" type="number" min="0" step="1" value="0"></div>
-    <div class="field"><label for="ljMin" data-i18n="lj_p_min"></label><input id="ljMin" type="number" min="0" step="1" value="0"></div></div>
-    <div class="field-row"><div class="field"><label for="ljCode" data-i18n="lj_p_code"></label><input id="ljCode" type="text" inputmode="numeric" maxlength="24" autocomplete="off"></div>
-    <div class="field"><label for="ljAlias" data-i18n="lj_p_alias"></label><input id="ljAlias" type="text" maxlength="60" autocomplete="off"></div></div>
+    <div class="field-row"><div class="field"><label for="ljGroup" data-i18n="lj_p_group"></label><input id="ljGroup" type="text" maxlength="24" list="ljGroupList" autocomplete="off" data-i18n-ph="ph_lj_group"><datalist id="ljGroupList"></datalist></div>
+    <div class="field"><label for="ljQty0" data-i18n="lj_p_qty0"></label><input id="ljQty0" type="number" min="0" step="1" value="0" data-i18n-ph="ph_lj_qty0"></div>
+    <div class="field"><label for="ljMin" data-i18n="lj_p_min"></label><input id="ljMin" type="number" min="0" step="1" value="0" data-i18n-ph="ph_lj_min"></div></div>
+    <div class="field-row"><div class="field"><label for="ljCode" data-i18n="lj_p_code"></label><input id="ljCode" type="text" inputmode="numeric" maxlength="24" autocomplete="off" data-i18n-ph="ph_lj_code"></div>
+    <div class="field"><label for="ljAlias" data-i18n="lj_p_alias"></label><input id="ljAlias" type="text" maxlength="60" autocomplete="off" data-i18n-ph="ph_lj_alias"></div></div>
     <div class="field-row"><div class="field"><label for="ljIcon" data-i18n="lj_p_icon"></label><input id="ljIcon" type="text" maxlength="4" autocomplete="off" placeholder="🍺"></div>
     <div class="field"><label for="ljImgFile" data-i18n="lj_p_photo"></label><div class="actions"><label class="btn-like" for="ljImgFile">📷</label><input id="ljImgFile" type="file" accept="image/*" class="hidden"><span id="ljImgPrev"></span><button id="ljImgClear" class="small hidden" type="button" aria-label="✕">✕</button></div></div></div>
     <p class="hint" data-i18n="lj_p_photo_hint"></p>
@@ -456,7 +456,7 @@
     <p class="hint" data-i18n="ch_note"></p>
     <details class="pix-adv" id="proofBox"><summary id="proofSummary" data-i18n="pr_box"></summary>
       <p class="hint" data-i18n="pr_box_hint"></p>
-      <div class="field"><label for="proofSearch" data-i18n="pr_search"></label><input id="proofSearch" type="search" autocomplete="off"></div>
+      <div class="field"><label for="proofSearch" data-i18n="pr_search"></label><input id="proofSearch" type="search" autocomplete="off" data-i18n-ph="ph_proof_search"></div>
       <div id="proofList"></div>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button id="proofExpHtml" type="button" class="small" data-i18n="pr_exp_html"></button><button id="proofExpCsv" type="button" class="small" data-i18n="pr_exp_csv"></button><button id="proofExpJson" type="button" class="small" data-i18n="pr_exp_json"></button></div>
     </details>
@@ -538,7 +538,7 @@
     <button id="batchSave" data-i18n="batch_save"></button>
     <button id="batchClear" class="danger" data-i18n="batch_clear"></button>
   </div>
-  <div class="field"><label for="batchSearch" data-i18n="batch_search"></label><input id="batchSearch" type="text"></div>
+  <div class="field"><label for="batchSearch" data-i18n="batch_search"></label><input id="batchSearch" type="text" data-i18n-ph="ph_batch_search"></div>
   <div id="batchList" class="history-list"></div>
 </div></section>
 
@@ -605,16 +605,16 @@
       <h4 data-i18n="ad_sectors"></h4><div id="tmSectors" class="loja-list"></div>
       <div class="row"><input id="tmSecName" type="text" maxlength="40" data-i18n-ph="tm_sec_ph" aria-label="Novo setor"><button id="tmSecAdd" class="small" type="button" data-i18n="tm_add"></button></div>
       <h4 data-i18n="ad_users"></h4><div id="tmUsers" class="loja-list"></div>
-      <div class="field"><label for="tmUName" data-i18n="tm_u_login"></label><input id="tmUName" type="text" maxlength="30" autocomplete="off" autocapitalize="none"></div>
-      <div class="field"><label for="tmUFull" data-i18n="tm_u_name"></label><input id="tmUFull" type="text" maxlength="60" autocomplete="off"></div>
+      <div class="field"><label for="tmUName" data-i18n="tm_u_login"></label><input id="tmUName" type="text" maxlength="30" autocomplete="off" autocapitalize="none" data-i18n-ph="ph_tm_uname"></div>
+      <div class="field"><label for="tmUFull" data-i18n="tm_u_name"></label><input id="tmUFull" type="text" maxlength="60" autocomplete="off" data-i18n-ph="ph_tm_ufull"></div>
       <div class="field"><label for="tmUPass" data-i18n="tm_u_pass"></label><input id="tmUPass" type="text" maxlength="72" autocomplete="off" autocapitalize="none"><span class="hint" data-i18n="tm_u_pass_hint"></span></div>
       <div class="row"><select id="tmUSec" aria-label="Setor"></select><label class="check"><input type="checkbox" id="tmUAdmin"><span data-i18n="tm_u_admin"></span></label></div>
       <button id="tmUAdd" class="primary" type="button" data-i18n="tm_u_add"></button>
     </div>
     <div data-lite="off" class="set-item"><h3>🙋 Falar com o caixa</h3>
       <p class="hint">Quem a florzinha chama quando a dúvida é com uma pessoa. Vale só neste aparelho. O WhatsApp só abre depois que você confirma.</p>
-      <div class="field"><label for="setCaixaNome">Nome (ex.: Dona Maria)</label><input id="setCaixaNome" type="text" maxlength="30" autocomplete="off"></div>
-      <div class="field"><label for="setCaixaFone">WhatsApp com DDD (só números)</label><input id="setCaixaFone" type="tel" inputmode="numeric" maxlength="15" autocomplete="off"></div>
+      <div class="field"><label for="setCaixaNome">Nome (ex.: Dona Maria)</label><input id="setCaixaNome" type="text" maxlength="30" autocomplete="off" data-i18n-ph="ph_caixa_nome"></div>
+      <div class="field"><label for="setCaixaFone">WhatsApp com DDD (só números)</label><input id="setCaixaFone" type="tel" inputmode="numeric" maxlength="15" autocomplete="off" data-i18n-ph="ph_caixa_fone"></div>
     </div>
     <div data-lite="off" class="set-item"><h3>🌐 Servidor e rede</h3>
       <p class="hint">Endereço usado para o celular: <b class="net-atual">automático</b>. O app só sincroniza quando aberto pelo servidor (não pelo arquivo).</p>
@@ -634,6 +634,7 @@
     <div class="set-item" id="featuresBox">
       <h3 data-i18n="set_features"></h3>
       <p class="hint" data-i18n="set_features_desc"></p>
+      <label class="check"><input type="checkbox" id="setF_voce"><span data-i18n="f_voce"></span></label>
       <label class="check"><input type="checkbox" id="setF_pix"><span data-i18n="f_pix"></span></label>
       <label class="check"><input type="checkbox" id="setF_batch"><span data-i18n="f_batch"></span></label>
       <label class="check"><input type="checkbox" id="setF_gen"><span data-i18n="f_gen"></span></label>
@@ -751,7 +752,7 @@
       </div>
       <div id="accForm">
         <div class="field"><label for="accApi" data-i18n="acc_api"></label><input id="accApi" type="url" autocomplete="off" placeholder="https://peppe-api.seu-usuario.workers.dev"></div>
-        <div class="field"><label for="accEmail" data-i18n="acc_email"></label><input id="accEmail" type="email" autocomplete="username"></div>
+        <div class="field"><label for="accEmail" data-i18n="acc_email"></label><input id="accEmail" type="email" autocomplete="username" data-i18n-ph="ph_acc_email"></div>
         <div class="field"><label for="accPass" data-i18n="acc_pass"></label><input id="accPass" type="password" autocomplete="current-password"></div>
         <div class="row"><button id="accLogin" class="small primary" type="button" data-i18n="acc_login"></button><button id="accRegister" class="small" type="button" data-i18n="acc_register"></button></div>
         <div class="row"><button id="accForgot" class="small" type="button" data-i18n="acc_forgot"></button><button id="accPairStart" class="small" type="button" data-i18n="acc_pair_start"></button></div>
@@ -790,7 +791,7 @@
     <div class="set-item">
       <h3 data-i18n="biz_title"></h3>
       <p class="hint" data-i18n="biz_desc"></p>
-      <div class="field"><label for="bizName" data-i18n="biz_name"></label><input id="bizName" type="text" maxlength="60" autocomplete="organization"></div>
+      <div class="field"><label for="bizName" data-i18n="biz_name"></label><input id="bizName" type="text" maxlength="60" autocomplete="organization" data-i18n-ph="ph_biz_name"></div>
       <div class="field-row">
         <div class="field"><label for="bizPhone" data-i18n="biz_phone"></label><input id="bizPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-0000"></div>
         <div class="field"><label for="bizDoc" data-i18n="biz_doc"></label><input id="bizDoc" type="text" inputmode="numeric" maxlength="18" autocomplete="off" placeholder="CPF/CNPJ"></div>
@@ -822,7 +823,7 @@
 </div>
 <div id="imgHost" aria-hidden="true"></div>
 <div id="errBar" class="err-bar hidden" role="alert"><span id="errText"></span> <button id="errOpen" class="small" type="button"></button> <button id="errClose" class="small" type="button"></button></div>
-<div id="bkBar" class="update-bar bk-bar hidden" role="status"><span id="bkBarText"></span> <button id="bkBarNow" class="small primary" type="button" data-i18n="bkr_now"></button> <button id="bkBarLater" class="small" type="button" data-i18n="bkr_later"></button></div>
+<div id="bkBar" class="update-bar bk-bar hidden" role="status"><span id="bkBarText"></span> <button id="bkBarNow" class="small primary" type="button" data-i18n="bkr_now"></button> <button id="bkBarLater" class="small" type="button" data-i18n="bkr_later"></button> <button id="bkBarOff" class="small" type="button" data-i18n="bkr_off"></button></div>
 <div id="updateBar" class="update-bar hidden" role="status"><span data-i18n="upd_text"></span> <button id="updateBtn" class="small primary" data-i18n="upd_btn"></button></div>
 <div id="dlgModal" class="modal dlg hidden" role="alertdialog" aria-modal="true" aria-labelledby="dlgMsg"><div class="modal-card dlg-card">
   <p id="dlgMsg" class="dlg-msg"></p>
@@ -924,6 +925,18 @@
     <p class="hint" data-i18n="gf_hint"></p>
     <div id="giftBody"></div>
     <div class="actions"><button id="giftAdd" type="button" data-i18n="gf_add"></button><button id="giftDone" class="primary" type="button" data-i18n="pm_done"></button></div>
+  </div>
+</div>
+<div id="pixSetupModal" class="modal hidden" style="z-index:96" role="dialog" aria-modal="true" aria-labelledby="psT">
+  <div class="modal-card" style="max-width:480px">
+    <div class="history-head" style="flex-direction:row;flex-wrap:nowrap;justify-content:space-between;align-items:center"><h2 id="psT" style="margin:0" data-i18n="ps_title"></h2><button id="psClose" class="small" type="button" style="width:auto" data-i18n-label="rev_close">✕</button></div>
+    <p class="hint" data-i18n="ps_hint"></p>
+    <div class="field"><label for="psType" data-i18n="kt_label"></label><select id="psType"><option value="auto" data-i18n="kt_auto"></option><option value="cpf" data-i18n="kt_cpf"></option><option value="cnpj" data-i18n="kt_cnpj"></option><option value="phone" data-i18n="kt_phone"></option><option value="email" data-i18n="kt_email"></option><option value="evp" data-i18n="kt_evp"></option></select></div>
+    <div class="field"><label for="psKey" data-i18n="pix_key_label"></label><input id="psKey" type="text" autocomplete="off" data-i18n-ph="pix_key_ph"><span class="hint" id="psKeyHint"></span></div>
+    <div class="field"><label for="psName" data-i18n="pix_name_label"></label><input id="psName" type="text" maxlength="25" autocomplete="off" data-i18n-ph="ps_ph_name"></div>
+    <div class="field"><label for="psCity" data-i18n="pix_city_label"></label><input id="psCity" type="text" maxlength="15" autocomplete="off" data-i18n-ph="ps_ph_city"></div>
+    <p class="hint" id="psMsg" role="alert" style="color:#b3261e;font-weight:700"></p>
+    <div class="actions"><button id="psCancel" type="button" data-i18n="cl_edit_cancel"></button><button id="psSave" class="primary" type="button" data-i18n="ps_save"></button></div>
   </div>
 </div>
 <div id="mdModal" class="modal hidden" style="z-index:87" role="dialog" aria-modal="true" aria-labelledby="mdT">
@@ -1100,6 +1113,7 @@
 <script src="js/estoque.js"></script>
 <script src="js/brindes.js"></script>
 <script src="js/lembrete.js"></script>
+<script src="js/chavepix.js"></script>
 <script src="js/vendas.js"></script>
 <script src="js/loja.js"></script>
 <script src="js/sync.js"></script>

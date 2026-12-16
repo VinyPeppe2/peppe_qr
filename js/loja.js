@@ -22,7 +22,22 @@ function lojaTab(tab) {
 }
 function lojaRender() { if (typeof renderVoce === "function") renderVoce(); ({ sell: renderSell, prod: renderProd, stock: renderStock, sum: renderSum, conf: renderConf, contas: () => { if (typeof renderContas === "function") renderContas(); }, dre: () => { if (typeof renderDre === "function") renderDre(); } }[lojaTabNow] || (() => {}))(); }
 const cartLines = () => [...cart.entries()].map(([pid, qty]) => ({ pid, qty })).filter(l => store.products.some(p => p.id === l.pid));
-const cartTotal = () => Math.round(cartLines().reduce((s, l) => s + l.qty * store.products.find(p => p.id === l.pid).price, 0) * 100) / 100;
+/* Promoções da Loja (mesma tabela do «Você», item = «lj:id»): preço promocional nas unidades que o limite da promoção permitir; o resto vai a preço cheio. */
+function ljPromoPrice(price, pr) { const u = Math.round(price * 100), d = pr.pct > 0 ? Math.round(u * pr.pct / 100) : Math.min(u, Math.round((pr.off || 0) * 100)); return Math.max(0, u - d) / 100; }
+function ljPlan(lines) {
+  const left = {}, out = [], now = new Date();
+  (lines || cartLines()).forEach(l => {
+    const p = store.products.find(x => x.id === l.pid); if (!p) return;
+    const pr = typeof promoFor === "function" && !p.off ? promoFor("lj:" + p.id, now) : null, unit = pr ? ljPromoPrice(p.price, pr) : p.price;
+    if (!pr || !(unit < p.price)) { out.push({ pid: p.id, qty: l.qty, price: p.price }); return; }
+    if (!(pr.id in left)) left[pr.id] = typeof promoAvail === "function" ? promoAvail(pr) : Infinity;
+    const u = Math.min(l.qty, left[pr.id]); left[pr.id] -= u;
+    if (u > 0) out.push({ pid: p.id, qty: u, price: unit, promo: pr.id });
+    if (l.qty - u > 0) out.push({ pid: p.id, qty: l.qty - u, price: p.price, cut: pr });
+  });
+  return out;
+}
+const cartTotal = () => Math.round(ljPlan().reduce((s, i) => s + i.qty * i.price, 0) * 100) / 100;
 
 /* ---------- Vender ---------- */
 function ljAddCart(p) { if (p.off) { toast(t("lj_paused_tap", { n: p.name })); return false; } cart.set(p.id, (cart.get(p.id) || 0) + 1); return true; }
@@ -70,35 +85,52 @@ function renderSell() {
   shown.forEach((p, i) => {
     const b = bal[p.id], low = b <= p.min && p.min > 0 || b < 0;
     grid.append(el("button", { class: "voce-btn" + (sq && i === 0 ? " voce-first" : "") + (p.off ? " is-off" : ""), type: "button", onclick: async () => { if (p.off) { if (await uiConfirm(t("lj_resume_q", { n: p.name }))) ljPause([p], false); return; } ljAddCart(p); if (sq) { $("ljSearch").value = ""; renderSell(); $("ljSearch").focus(); } else renderSell(); } },
-      prodThumb(p), el("span", { class: "voce-l", text: (p.off ? "⏸ " : "") + p.name }), el("span", { class: "voce-v", text: p.off ? t("lj_paused") : fmtMoney(p.price) }),
+      prodThumb(p), el("span", { class: "voce-l", text: (p.off ? "⏸ " : "") + p.name }), el("span", { class: "voce-v", text: p.off ? t("lj_paused") : (() => { const u = ljPlan([{ pid: p.id, qty: 1 }])[0]; return u && u.promo ? "🏷 " + fmtMoney(u.price) : fmtMoney(p.price); })() }),
       el("span", { class: "hint" + (low ? " loja-low" : ""), text: t("lj_balance") + " " + b + (cart.get(p.id) ? " · 🛒 " + cart.get(p.id) : "") })));
   });
   const box = $("lojaCart"); box.replaceChildren();
   const lines = cartLines();
   if (!lines.length) box.append(el("p", { class: "hint", text: t("lj_cart_empty") }));
+  const plan = ljPlan(lines);
   lines.forEach(l => {
     const p = store.products.find(x => x.id === l.pid);
     box.append(el("div", { class: "loja-row" }, el("span", { class: "grow", text: p.name }),
       el("button", { class: "small", type: "button", "aria-label": "−", text: "−", onclick: () => { if (l.qty <= 1) cart.delete(l.pid); else cart.set(l.pid, l.qty - 1); renderSell(); } }),
       el("b", { text: String(l.qty) }),
       el("button", { class: "small", type: "button", "aria-label": "+", text: "+", onclick: () => { cart.set(l.pid, l.qty + 1); renderSell(); } }),
-      el("span", { text: fmtMoney(l.qty * p.price) }),
+      el("span", { text: fmtMoney(plan.filter(i => i.pid === l.pid).reduce((s, i) => s + i.qty * i.price, 0)) + (plan.some(i => i.pid === l.pid && i.promo) ? " 🏷" : "") }),
       el("button", { class: "small", type: "button", "aria-label": t("ch_del"), text: "✕", onclick: () => { cart.delete(l.pid); renderSell(); } })));
   });
+  for (const pr of [...new Map(plan.filter(i => i.cut).map(i => [i.cut.id, i.cut])).values()]) {   // aviso na hora: a promoção não cobre tudo (limite / reserva)
+    const units = plan.filter(i => i.promo === pr.id).reduce((s, i) => s + i.qty, 0), rest = plan.filter(i => i.cut && i.cut.id === pr.id).reduce((s, i) => s + i.qty, 0), left = promoQty(pr) - promoCap(pr), label = stockLabel(pr.key).replace("🛍 ", "");
+    const row = el("div", { class: "hint loja-cut", role: "status" }, el("span", { text: "⚠️ " + t("lj_cut_note", { n: label, a: String(units), r: String(rest) }) + " " }));
+    if (!pr.release && left > 0) row.append(el("button", { class: "small", type: "button", text: t("lj_cut_release", { l: String(left) }), onclick: async () => {
+      if (!(await uiConfirm(t("pm_cap_ask", { n: label, a: String(units), w: String(units + rest), r: String(rest), l: String(left), p: String(promoReserve()) }), { ok: t("stk_reserve_ok"), cancel: t("stk_reserve_no") }))) return;
+      pr.release = true; savePromos(); if (typeof auditLog === "function") auditLog("promo_release", { id: pr.id }, label.slice(0, 40)); renderSell();
+    } }));
+    box.append(row);
+  }
   $("lojaTotal").textContent = fmtMoney(cartTotal());
   $("lojaFinish").disabled = !lines.length;
 }
-function lojaFinish() {
-  const lines = cartLines(), method = $("lojaMethod").value, total = cartTotal(); if (!lines.length) return;
+async function lojaFinish() {
+  let lines = cartLines(), plan = ljPlan(lines); if (!lines.length) return;
+  for (const pr of [...new Map(plan.filter(i => i.cut).map(i => [i.cut.id, i.cut])).values()]) {   // o limite (80% até você liberar) não cobre tudo: pergunta antes de cobrar
+    const units = plan.filter(i => i.promo === pr.id).reduce((s, i) => s + i.qty, 0), rest = plan.filter(i => i.cut && i.cut.id === pr.id).reduce((s, i) => s + i.qty, 0), left = promoQty(pr) - promoCap(pr), label = stockLabel(pr.key).replace("🛍 ", "");
+    if (!pr.release && left > 0) {
+      if (await uiConfirm(t("pm_cap_ask", { n: label, a: String(units), w: String(units + rest), r: String(rest), l: String(left), p: String(promoReserve()) }), { ok: t("stk_reserve_ok"), cancel: t("stk_reserve_no") })) { pr.release = true; savePromos(); if (typeof auditLog === "function") auditLog("promo_release", { id: pr.id }, label.slice(0, 40)); }
+    }
+  }
+  plan = ljPlan(lines); const method = $("lojaMethod").value, total = Math.round(plan.reduce((s, i) => s + i.qty * i.price, 0) * 100) / 100;
   let chargeId = "";
   if (method === "pix") {
     if (!(total > 0)) { toast(t("lj_need_total")); return; }
-    if (!(typeof pixProfile !== "undefined" && pixProfile)) { toast(t("voce_need_pix")); go("pix"); return; }
+    if (!(typeof pixProfile !== "undefined" && pixProfile)) { pixSetupOpen(); return; }
     const desc = C.storeCartDesc(lines.map(l => ({ qty: l.qty, name: store.products.find(p => p.id === l.pid).name })));
     voceCharge({ desc }, total);                       // abre o QR em tela cheia
     if (!voceCur) return; chargeId = voceCur.id;
   }
-  const r = C.storeSell(store, lines, method, new Date(), chargeId); if (!r) return;
+  const r = C.storeSell(store, plan.map(i => ({ pid: i.pid, qty: i.qty, price: i.price, promo: i.promo })), method, new Date(), chargeId); if (!r) return;
   saveStore(); emit("sale", { sale: r.sale, moves: r.moves }); cart.clear();
   toast(t("lj_sold_ok", { v: fmtMoney(r.sale.total) }) + (r.negative.length ? " " + t("lj_neg", { n: r.negative.map(x => x.name).join(", ") }) : ""));
   if (typeof say === "function" && method !== "pix") say(t("voce_say_paid", { v: fmtMoney(r.sale.total) }));
@@ -231,9 +263,10 @@ PeppeGuard.step("loja#1", () => {
 function lojaQuickSell(p) {
   if (p.off) { toast(t("lj_paused_tap", { n: p.name })); return; }
   if (!(p.price > 0)) { toast(t("lj_need_total")); return; }
-  if (!(typeof pixProfile !== "undefined" && pixProfile)) { toast(t("voce_need_pix")); go("pix"); return; }
-  voceCharge({ desc: p.name }, p.price); if (!voceCur) return;
-  const r = C.storeSell(store, [{ pid: p.id, qty: 1 }], "pix", new Date(), voceCur.id); if (!r) return;
+  if (!(typeof pixProfile !== "undefined" && pixProfile)) { pixSetupOpen(); return; }
+  const plan = ljPlan([{ pid: p.id, qty: 1 }]), tot = plan.reduce((s, i) => s + i.qty * i.price, 0);
+  voceCharge({ desc: p.name }, tot); if (!voceCur) return;
+  const r = C.storeSell(store, plan.map(i => ({ pid: i.pid, qty: i.qty, price: i.price, promo: i.promo })), "pix", new Date(), voceCur.id); if (!r) return;
   saveStore(); emit("sale", { sale: r.sale, moves: r.moves }); toast(t("lj_quick_sold", { n: p.name }));
 }
 PeppeGuard.step("loja#2", () => {

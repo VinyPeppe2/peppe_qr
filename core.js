@@ -909,20 +909,21 @@
 
 
   /* ---------- Recursos ligáveis (tela inicial enxuta) ---------- */
-  const FEATURES = ["gen", "pix", "batch", "library", "stats"];
-  const FEATURE_PAGE = { gen: "generate", pix: "pix", batch: "batch", library: "library", stats: "stats" };
+  const FEATURES = ["gen", "pix", "batch", "library", "stats", "voce"];
+  const FEATURE_PAGE = { gen: "generate", pix: "pix", batch: "batch", library: "library", stats: "stats", voce: "voce" };
   const PROFILES = {
-    read: [], pix: ["pix", "library"], stock: ["batch", "library"], all: FEATURES.slice()
+    read: [], pix: ["pix", "library", "voce"], stock: ["batch", "library"], all: FEATURES.slice()
   };
   // Quem já usa o app (tem dados) continua com tudo ligado; quem chega agora começa só com "Ler".
-  function featureDefaults(hasData) { const o = {}; FEATURES.forEach(f => { o[f] = !!hasData; }); return o; }
+  function featureDefaults(hasData) { const o = {}; FEATURES.forEach(f => { o[f] = f === "voce" ? true : !!hasData; }); return o; }   // «Você» sempre existiu: continua ligada para todos até a pessoa desligar
   function featuresFromProfile(name) { const on = PROFILES[name] || []; const o = {}; FEATURES.forEach(f => { o[f] = on.includes(f); }); return o; }
   function cleanFeatures(x, fallback) {
-    const o = {}; FEATURES.forEach(f => { o[f] = x && typeof x === "object" && typeof x[f] === "boolean" ? x[f] : !!(fallback && fallback[f]); }); return o;
+    const o = {}; FEATURES.forEach(f => { o[f] = x && typeof x === "object" && typeof x[f] === "boolean" ? x[f] : (f === "voce" ? true : !!(fallback && fallback[f])); }); return o;
   }
   // A página só abre se for fixa (ler/configurações) ou se o recurso estiver ligado.
   function pageEnabled(page, features) {
-    if (page === "read" || page === "settings" || page === "voce") return true;
+    if (page === "read" || page === "settings") return true;
+    if (page === "voce") return !features || features.voce !== false;   // ausente = ligada (quem já usava o app não perde a aba)
     const f = FEATURES.find(k => FEATURE_PAGE[k] === page);
     return !!(f && features && features[f]);
   }
@@ -1573,7 +1574,7 @@
     const products = (Array.isArray(o.products) ? o.products : []).filter(p => p && typeof p.id === "string" && str(p.name, 40)).slice(0, 200).map(p => ({ id: p.id.slice(0, 40), name: str(p.name, 40), price: Number(p.price) > 0 ? r2(Number(p.price)) : 0, group: str(p.group, 24), min: Math.max(0, Math.floor(Number(p.min) || 0)), quick: !!p.quick, off: !!p.off, alias: str(p.alias, 60), code: String(p.code == null ? "" : p.code).replace(/[^\w.-]/g, "").slice(0, 24), icon: str(p.icon, 8), ncm: /^\d{8}$/.test(String(p.ncm == null ? "" : p.ncm)) ? String(p.ncm) : "", cost: Number(p.cost) > 0 ? Math.round(Number(p.cost) * 1e4) / 1e4 : 0, img: typeof p.img === "string" && p.img.length <= 9000 && /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+\/=]+$/.test(p.img) ? p.img : "" }));
     const moves = (Array.isArray(o.moves) ? o.moves : []).filter(m => m && typeof m.id === "string" && ["in", "adjust", "sale", "void"].includes(m.type) && Number.isFinite(Number(m.qty))).slice(-20000).map(m => ({ id: m.id.slice(0, 40), ts: String(m.ts || "").slice(0, 30), type: m.type, pid: String(m.pid || "").slice(0, 40), qty: Math.trunc(Number(m.qty)), sale: String(m.sale || "").slice(0, 40) }));
     const sales = (Array.isArray(o.sales) ? o.sales : []).filter(x => x && typeof x.id === "string" && Array.isArray(x.items)).slice(-5000).map(x => ({ id: x.id.slice(0, 40), ts: String(x.ts || "").slice(0, 30), method: STORE_METHODS.includes(x.method) ? x.method : "dinheiro", total: r2(Number(x.total) || 0), chargeId: String(x.chargeId || "").slice(0, 40), void: !!x.void,
-      items: x.items.slice(0, 100).map(i => ({ pid: String(i.pid || "").slice(0, 40), name: str(i.name, 40), qty: Math.max(1, Math.floor(Number(i.qty) || 1)), price: Number(i.price) > 0 ? r2(Number(i.price)) : 0, cost: Number(i.cost) > 0 ? Math.round(Number(i.cost) * 1e4) / 1e4 : 0 })) }));
+      items: x.items.slice(0, 100).map(i => ({ pid: String(i.pid || "").slice(0, 40), name: str(i.name, 40), qty: Math.max(1, Math.floor(Number(i.qty) || 1)), price: Number(i.price) > 0 ? r2(Number(i.price)) : 0, cost: Number(i.cost) > 0 ? Math.round(Number(i.cost) * 1e4) / 1e4 : 0, ...(i.promo && Number(i.list) > 0 ? { list: r2(Number(i.list)), promo: str(i.promo, 40) } : {}) })) }));
     const paid = (Array.isArray(o.paid) ? o.paid : []).filter(x => typeof x === "string" && x).slice(-5000).map(x => x.slice(0, 40));
     const notes = (Array.isArray(o.notes) ? o.notes : []).filter(n => n && /^\d{44}$/.test(String(n.chave || ""))).slice(-500).map(n => ({ chave: String(n.chave), nf: str(n.nf, 12), serie: str(n.serie, 4), emit: str(n.emit, 60), cnpj: String(n.cnpj || "").replace(/\D/g, "").slice(0, 14), total: Number(n.total) > 0 ? r2(Number(n.total)) : 0, ts: String(n.ts || "").slice(0, 30), n: Math.max(0, Math.floor(Number(n.n) || 0)) }));
     const contas = contasClean(o.contas), sv = o.saldo && typeof o.saldo === "object" && Number.isFinite(Number(o.saldo.valor)) ? { valor: r2(Number(o.saldo.valor)), em: DATA_ISO.test(String(o.saldo.em || "")) ? String(o.saldo.em) : "", ts: String(o.saldo.ts || "").slice(0, 30) } : null;
@@ -1595,7 +1596,7 @@
   // Venda: baixa o estoque na hora. Vender além do saldo é permitido (a festa não pára), mas volta em `negative` para o resumo apontar a diferença.
   function storeSell(store, items, method, now, chargeId) {
     now = now || new Date(); const lines = [];
-    for (const it of items || []) { const p = store.products.find(x => x.id === it.pid), q = Math.floor(Number(it.qty)); if (p && q > 0) lines.push({ pid: p.id, name: p.name, qty: q, price: p.price, cost: p.cost > 0 ? p.cost : 0 }); }
+    for (const it of items || []) { const p = store.products.find(x => x.id === it.pid), q = Math.floor(Number(it.qty)); if (p && q > 0) lines.push({ pid: p.id, name: p.name, qty: q, price: (Number.isFinite(it.price) && it.price >= 0 && it.price < p.price) ? r2(it.price) : p.price, cost: p.cost > 0 ? p.cost : 0, ...((Number.isFinite(it.price) && it.price >= 0 && it.price < p.price && it.promo) ? { list: p.price, promo: String(it.promo).slice(0, 40) } : {}) }); }   // promoção: a venda guarda o preço cobrado (a receita/DRE usam ele) e o de tabela
     if (!lines.length || !STORE_METHODS.includes(method)) return null;
     const sale = { id: "v" + (store.sales.length + 1) + "-" + now.getTime().toString(36) + "-" + rid(), ts: now.toISOString(), method, chargeId: chargeId || "", void: false, items: lines, total: r2(lines.reduce((s, l) => s + l.qty * l.price, 0)) };
     store.sales.push(sale); const moves = lines.map(l => storeMove(store, "sale", l.pid, l.qty, now, sale.id));

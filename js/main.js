@@ -37,7 +37,9 @@ function applyFeatures() {
   $("toGenBtn").classList.toggle("hidden", !F.gen);
   $("onboard").classList.toggle("hidden", settings.onboarded);
   $("moreHint").classList.toggle("hidden", !settings.onboarded || C.FEATURES.every(f => F[f]));
-  C.FEATURES.forEach(f => { $("setF_" + f).checked = !!F[f]; });
+  C.FEATURES.forEach(f => { $("setF_" + f).checked = f === "voce" ? F.voce !== false : !!F[f]; });
+  if (F.voce === false && settings.soloVoce) { settings.soloVoce = false; saveSettings(); try { applySimple(); } catch {} const sv = $("setSoloVoce"); if (sv) sv.checked = false; }   // modo simples precisa da aba Você
+  const sv2 = $("setSoloVoce"); if (sv2) sv2.disabled = F.voce === false;
   try { renderBatchBar(); } catch {}
 }
 function setFeatures(next, msg) {

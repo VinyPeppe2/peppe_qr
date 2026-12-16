@@ -118,7 +118,7 @@ function voceCartRender() {
 }
 function voceCartPay() {
   if (!voceCart.length) return;
-  if (!(typeof pixProfile !== "undefined" && pixProfile)) { toast(t("voce_need_pix")); voceFocus = false; renderVoce(); go("pix"); return; }
+  if (!(typeof pixProfile !== "undefined" && pixProfile)) { pixSetupOpen(() => voceCartPay()); return; }
   const tot = voceCartSum(); if (!(tot > 0)) { toast("O total precisa ser maior que zero."); return; }
   const snap = voceCart.filter(i => !i.adj && !i.promo).map(i => ({ key: i.key, qty: i.qty })), snapPromo = voceCart.filter(i => i.promo).map(i => ({ of: i.of, man: i.man, pid: i.pid, units: i.units }));   // estoque/promoção: o que saiu nesta venda
   if (voceCharge({ desc: voceCartDesc(), items: voceCart.map(i => ({ label: i.label, qty: i.qty, price: i.price })), obs: voceNotes.slice(), obsWa: voceNotesWa }, tot)) {
@@ -159,7 +159,7 @@ function voceAdd() {
 }
 function voceTap(b) {
   if (voceEdit) return;
-  if (voceMode !== "cart" && !(typeof pixProfile !== "undefined" && pixProfile)) { toast(t("voce_need_pix")); go("pix"); return; }   // no «Somar vários» a chave só é exigida na hora de cobrar
+  if (voceMode !== "cart" && !(typeof pixProfile !== "undefined" && pixProfile)) { pixSetupOpen(() => voceTap(b)); return; }   // no «Somar vários» a chave só é exigida na hora de cobrar
   if (!b.amount) { $("voceFreeBox").classList.remove("hidden"); $("voceFreeAmount").value = ""; $("voceFreeAmount").focus(); voceFreeBtn = b; return; }
   if (voceMode === "cart") { voceCartTap(b.id, b.label, b.amount); return; }
   voceCharge(b, b.amount);

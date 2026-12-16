@@ -13,7 +13,7 @@ function giftClean(list) {
   return (Array.isArray(list) ? list : []).slice(0, GIFT_MAX).map(g => {
     if (!g || typeof g !== "object") return null;
     return { id: String(g.id || newId()).slice(0, 40), label: String(g.label || "").trim().slice(0, 40), step: Math.max(1, Math.min(99999, Math.round((Number(g.step) || 100) * 100) / 100)), mode: g.mode === "once" ? "once" : "each",
-      item: String(g.item || "").slice(0, 40), max: Math.max(0, Math.min(99999, Math.round(Number(g.max) || 0))), release: g.release === true, asked: g.asked === true,
+      item: String(g.item || "").slice(0, 40), max: Math.max(0, Math.min(99999, Math.round(Number(g.max) || 0))), release: g.release === true, asked: g.asked === true, ack: g.ack === true,
       d1: GIFT_DATE.test(g.d1 || "") ? g.d1 : "", d2: GIFT_DATE.test(g.d2 || "") ? g.d2 : "", h1: hhmm(g.h1), h2: hhmm(g.h2), on: g.on !== false };
   }).filter(Boolean);   // brinde sem nome fica guardado, mas só vale depois de nomeado
 }
@@ -115,7 +115,7 @@ function giftRender() {
     const mode = el("select", { "aria-label": t("gf_mode") }, el("option", { value: "each", text: t("gf_each") }), el("option", { value: "once", text: t("gf_once") })); mode.value = g.mode;
     const item = el("select", { "aria-label": t("gf_item") }, el("option", { value: "", text: t("gf_anyitem") }), ...items.map(b => el("option", { value: b.id, text: b.label })), ...(g.item && !items.some(b => b.id === g.item) ? [el("option", { value: g.item, text: t("pm_gone") })] : [])); item.value = g.item;
     const max = el("input", { type: "number", min: "0", step: "1", inputmode: "numeric", value: g.max > 0 ? String(g.max) : "", placeholder: stockCtl(giftKey(g)) ? t("gf_ph_max_stk") : t("gf_ph_max"), "aria-label": t("gf_max") });
-    const minfo = el("div", { class: "hint" }); const mtxt = () => { const q = giftQty(g); minfo.textContent = q > 0 ? t("gf_max_info", { u: String(giftGiven(g)), c: String(giftCap(g)), q: String(q) }) : ""; }; mtxt();
+    const minfo = el("div", { class: "hint" }); const mtxt = () => { const q = giftQty(g); minfo.textContent = q > 0 ? t("gf_max_info", { u: String(giftGiven(g)), c: String(giftCap(g)), q: String(q) }) : t("lim_nudge"); }; mtxt();
     const d1 = el("input", { type: "date", value: g.d1, "aria-label": t("gf_d1") }), d2 = el("input", { type: "date", value: g.d2, "aria-label": t("gf_d2") }), h1 = hmIn(g.h1, t("gf_h1")), h2 = hmIn(g.h2, t("gf_h2"));
     const on = el("input", { type: "checkbox", class: "sw", role: "switch", "aria-label": t("pm_c_on") }); on.checked = g.on !== false;
     const stk = el("div", { class: "promo-stk" }), gl = g.label || t("gf_ph_name");
@@ -134,15 +134,21 @@ function giftRender() {
   });
 }
 function giftAdd() { if (gifts.length >= GIFT_MAX) return; gifts.push({ id: newId(), label: "", step: 100, mode: "each", item: "", max: 0, release: false, asked: false, d1: "", d2: "", h1: "", h2: "", on: true }); saveGifts(); giftRender(); giftHint(); }
+const giftRisk = () => gifts.filter(g => g.on !== false && !g.ack && ((!g.d1 && !g.d2 && !g.h1 && !g.h2) || giftQty(g) === 0)).map(g => ({ g, name: g.label || t("gf_ph_name"), nowin: !g.d1 && !g.d2 && !g.h1 && !g.h2, nolim: giftQty(g) === 0 }));
+async function giftTryClose() {
+  const r = giftRisk();
+  if (r.length) { if (await ruleGuardAsk(r)) return; r.forEach(x => { x.g.ack = true; }); saveGifts(); }
+  $("giftModal").classList.add("hidden");
+}
 function giftOpen() { giftRender(); $("giftModal").classList.remove("hidden"); }
 
 PeppeGuard.step("brindes#1", () => {
   const _pay = voceCartPay; voceCartPay = function () { return giftPay(_pay); };
   const _rv = renderVoce; renderVoce = function () { const r = _rv.apply(this, arguments); try { giftHint(); } catch (e) { PeppeGuard.log("brindes:aviso", e); } return r; };
   $("voceMenuGift").onclick = () => { $("voceMenu").classList.add("hidden"); giftOpen(); };
-  $("giftClose").onclick = $("giftDone").onclick = () => { $("giftModal").classList.add("hidden"); };
+  $("giftClose").onclick = $("giftDone").onclick = () => giftTryClose();
   $("giftAdd").onclick = giftAdd;
-  $("giftModal").addEventListener("click", e => { if (e.target === $("giftModal")) $("giftModal").classList.add("hidden"); });
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("giftModal").classList.contains("hidden")) $("giftModal").classList.add("hidden"); });
+  $("giftModal").addEventListener("click", e => { if (e.target === $("giftModal")) giftTryClose(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("giftModal").classList.contains("hidden") && $("dlgModal").classList.contains("hidden")) giftTryClose(); });
   renderVoce();
 });

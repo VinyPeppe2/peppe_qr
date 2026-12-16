@@ -23,7 +23,7 @@ function stockSold(k) { let n = 0; stockLive().forEach(c => (c.stk || []).forEac
 const stockIn = k => stock.mv.reduce((a, m) => a + (m.k === k ? m.q : 0), 0);
 const stockBal = k => stockIn(k) - stockSold(k);
 const stockBase = k => stock.mv.reduce((a, m) => a + (m.k === k && m.q > 0 ? m.q : 0), 0);   // referência das faixas de aviso
-function promoUsed(pid) { let n = 0; stockLive().forEach(c => (c.stk || []).forEach(s => { if (s.p === pid) n += Number(s.u) || 0; })); return n; }
+function promoUsed(pid) { let n = 0; stockLive().forEach(c => (c.stk || []).forEach(s => { if (s.p === pid) n += Number(s.u) || 0; })); if (typeof store !== "undefined" && store && Array.isArray(store.sales)) store.sales.forEach(s => { if (!s.void) (s.items || []).forEach(i => { if (i.promo === pid) n += Number(i.qty) || 0; }); }); return n; }
 const promoReserve = () => Math.max(50, Math.min(100, Number(settings.promoReserve) || 80));
 const promoQty = p => !p ? 0 : p.qty > 0 ? p.qty : (stockCtl(p.key) && stockBase(p.key) > 0 ? stockBase(p.key) : 0);   // limite em branco + item com estoque = o próprio estoque cadastrado
 const promoCap = p => { const q = promoQty(p); return !(q > 0) ? Infinity : (p.release ? q : Math.floor(q * promoReserve() / 100)); };
@@ -36,7 +36,7 @@ function stockMove(k, q, why, note) {
   if (typeof auditLog === "function") auditLog("stock_" + m.why, { id: k }, ((q > 0 ? "+" : "") + q + " " + String(note || "")).slice(0, 100));
   return m;
 }
-const stockLabel = k => { if (String(k).startsWith("gift:") && typeof gifts !== "undefined") { const g = gifts.find(x => "gift:" + x.id === k); return g ? "🎁 " + g.label : k; } const b = voceBtns.find(x => x.id === k); return b ? b.label : k; };
+const stockLabel = k => { if (String(k).startsWith("lj:") && typeof store !== "undefined") { const p = store.products.find(x => "lj:" + x.id === k); return p ? "🛍 " + p.name : k; } if (String(k).startsWith("gift:") && typeof gifts !== "undefined") { const g = gifts.find(x => "gift:" + x.id === k); return g ? "🎁 " + g.label : k; } const b = voceBtns.find(x => x.id === k); return b ? b.label : k; };
 
 /* Faixas de aviso (50%, 20%, 10%, acabou) em vez de um toast a cada venda */
 const STOCK_BANDS = [0.5, 0.2, 0.1, 0];
