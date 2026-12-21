@@ -1000,7 +1000,7 @@
       if (c.cancelled) return;                                               // cancelada/substituída: não é mais esperada no banco
       const state = c.received ? "recebido" : (c.proofIds && c.proofIds.length) ? "foto" : "pendente";
       if (onlyPending && c.received) return;
-      rows.push({ id: c.id, ts: c.ts, code: c.code || "", ref: c.ref || "", amount: round2(Number(c.amount)), client: c.client || "", desc: c.desc || "", itens: Array.isArray(c.rodada) && c.rodada.length ? c.rodada.map(i => i.qty + "× " + i.label).join(", ") : "", state, receivedAt: c.received ? (c.receivedAt || "") : "", fotos: (c.proofIds || []).length });
+      rows.push({ id: c.id, ts: c.ts, code: c.code || "", ref: c.ref || "", amount: round2(Number(c.amount)), client: c.client || "", desc: c.desc || "", itens: Array.isArray(c.rodada) && c.rodada.length ? c.rodada.map(i => i.qty + "× " + i.label).join(", ") : "", items: Array.isArray(c.rodada) ? c.rodada.map(i => { const q = Math.max(1, i.qty | 0), has = i.price !== undefined && i.price !== null && Number.isFinite(Number(i.price)); return { q, label: String(i.label || ""), price: has ? round2(Number(i.price)) : null, v: has ? round2(q * Number(i.price)) : null }; }) : [], state, receivedAt: c.received ? (c.receivedAt || "") : "", fotos: (c.proofIds || []).length });
     });
     rows.sort((x, y) => String(x.ts).localeCompare(String(y.ts)) || String(x.id).localeCompare(String(y.id)));
     rows.forEach((r, i) => { r.n = i + 1; });

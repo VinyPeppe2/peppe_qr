@@ -11,7 +11,7 @@
  *     { type: "heading", text },
  *     { type: "kv", items: [{ label, value }] },
  *     { type: "callout", level: "ok|warn|bad", text },
- *     { type: "table", cols: [{ title, w, align?, mono?, level?, maxLines? }], rows: [{ cells: [], level?, sub? }], empty },
+ *     { type: "table", noZebra?, cols: [{ title, w, align?, mono?, level?, maxLines? }], rows: [{ cells: [], level?, sub?, head? }], empty },   // head: linha-título de grupo (fundo e negrito)
  *     { type: "note", text },
  *     { type: "qr", matrix: [[bool]], caption }
  *   ]
@@ -150,10 +150,11 @@
         b.rows.forEach((row, ri) => {
           const m = measure(row);
           if (y + m.total > BOTTOM) { newPage(); header(); }
-          if (ri % 2) { fill(COLOR.zebra); doc.rect(M, y, CW, m.total, "F"); }
+          if (row.head) { const nx = b.rows[ri + 1]; if (nx && !nx.head && y + m.total + measure(nx).total > BOTTOM) { newPage(); header(); } fill(COLOR.head); doc.rect(M, y, CW, m.total, "F"); }   // linha-título de grupo: nunca fica sozinha no fim da página
+          else if (ri % 2 && !b.noZebra) { fill(COLOR.zebra); doc.rect(M, y, CW, m.total, "F"); }
           b.cols.forEach((c, i) => {
             const isLevel = c.level && row.level;
-            font(c.mono ? "courier" : "helvetica", isLevel ? "bold" : "normal", c.mono ? 7.5 : 8.5);
+            font(c.mono ? "courier" : "helvetica", isLevel || row.head ? "bold" : "normal", c.mono ? 7.5 : 8.5);
             text(isLevel ? levelColor(row.level) : COLOR.ink);
             const tx = c.align === "right" ? xs[i] + widths[i] - pad : xs[i] + pad;
             doc.text(m.cells[i], tx, y + 12, c.align === "right" ? { align: "right" } : undefined);
