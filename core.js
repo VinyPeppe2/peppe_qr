@@ -683,9 +683,73 @@
     const amt = Math.round(Math.min(Number(p && p.amount) || 0, payRest(c)) * 100) / 100; if (!(amt > 0)) return null;
     const part = { at: (p && p.at) || new Date().toISOString(), amount: amt, method: PAY_METHODS.includes(p && p.method) ? p.method : "outro" }; if (p && p.proof) part.proof = p.proof;
     (c.parts = c.parts || []).push(part); c.dirty = true;
+    if (c.split && c.split.shares) {   // conta dividida: o pagamento fecha uma parte (a indicada, ou a primeira aberta de mesmo valor)
+      const cents = x => Math.round(x * 100), sh = c.split.shares, idx = Number.isInteger(p && p.share) ? p.share : (() => { const open = sh.filter(s => s.state !== "paid" && cents(s.amount) === cents(amt)); const s = open.find(x => x.method === part.method) || open[0]; return s ? s.i : -1; })();
+      const s = sh[idx]; if (s && s.state !== "paid") { part.share = idx; s.state = "paid"; s.method = part.method; s.paidAt = part.at; }
+    }
     if (payRest(c) <= 0.004) { c.received = true; c.receivedAt = part.at; }
     return part;
   }
+  /* ---------- Conta dividida: c.split = { n, shares: [{ i, amount, method, state: "open"|"paid", payer?, paidAt? }] }.
+     O que entra no caixa continua em c.parts (cada parte paga vira um item lá, com part.share = i): a divisão é só o plano de cobrança. ---------- */
+  const SPLIT_MAX = 12, SPLIT_METHODS = ["pix", "dinheiro", "cartao"];
+  function splitEqual(total, n) {   // R$ 100 em 3 → 33,34 · 33,33 · 33,33 (os centavos que sobram vão uma a uma para as primeiras partes)
+    const cents = Math.round((Number(total) || 0) * 100), k = Math.max(2, Math.min(SPLIT_MAX, n | 0)), base = Math.floor(cents / k), extra = cents - base * k;
+    return Array.from({ length: k }, (_, i) => (base + (i < extra ? 1 : 0)) / 100);
+  }
+  /* «Valores diferentes»: quem digita uma parte a «fixa»; o que sobra da conta é dividido entre as partes ainda livres (centavos às primeiras).
+     Nenhuma parte passa de total − (fixas) − R$ 0,01 por parte livre, então a soma nunca estoura a conta. Se todas as outras já estão fixas, a seguinte é liberada para absorver a diferença.
+     rows: [{amount, fixed}] · devolve { rows, max, clamped } (não altera a lista recebida). */
+  function splitRebalance(total, rows, idx, value) {
+    const T = Math.round((Number(total) || 0) * 100), n = rows.length, out = rows.map(r => ({ amount: Number(r.amount) || 0, fixed: !!r.fixed }));
+    if (n < 2 || idx < 0 || idx >= n || T < n) return { rows: out, max: 0, clamped: false };
+    if (out.every((r, i) => i === idx || r.fixed)) out[(idx + 1) % n].fixed = false;   // ninguém livre: libera a próxima
+    const free = out.map((r, i) => i !== idx && !r.fixed ? i : -1).filter(i => i >= 0);
+    const F = out.reduce((a, r, i) => a + (i !== idx && r.fixed ? Math.round(r.amount * 100) : 0), 0), max = T - F - free.length;
+    let v = Math.round((Number(value) || 0) * 100); const clamped = v > max; v = Math.max(1, Math.min(v, max));
+    out[idx].amount = v / 100; out[idx].fixed = true;
+    const rest = T - F - v, base = Math.floor(rest / free.length), extra = rest - base * free.length;
+    free.forEach((i, k) => { out[i].amount = (base + (k < extra ? 1 : 0)) / 100; });
+    return { rows: out, max: max / 100, clamped };
+  }
+  function splitSet(c, shares) {   // monta (ou refaz, se nada foi pago ainda) o plano. Devolve { ok, why }
+    if (!c || c.received || c.cancelled) return { ok: false, why: "closed" };
+    if (payPaid(c) > 0 || (c.split && c.split.shares.some(s => s.state === "paid"))) return { ok: false, why: "paid" };
+    if (!Array.isArray(shares) || shares.length < 2 || shares.length > SPLIT_MAX) return { ok: false, why: "count" };
+    const list = shares.map((s, i) => ({ i, amount: Math.round((Number(s && s.amount) || 0) * 100) / 100, method: SPLIT_METHODS.includes(s && s.method) ? s.method : "pix", state: "open" }));
+    if (list.some(s => !(s.amount > 0))) return { ok: false, why: "zero" };
+    if (Math.round(list.reduce((a, s) => a + s.amount * 100, 0)) !== Math.round(Number(c.amount) * 100)) return { ok: false, why: "sum" };
+    c.split = { n: list.length, shares: list }; c.dirty = true; return { ok: true };
+  }
+  function splitInfo(c) {
+    const sh = c && c.split && Array.isArray(c.split.shares) ? c.split.shares : [], paid = sh.filter(s => s.state === "paid");
+    return { n: sh.length, paid: paid.length, open: sh.length - paid.length, rest: Math.round(sh.filter(s => s.state !== "paid").reduce((a, s) => a + s.amount * 100, 0)) / 100, shares: sh };
+  }
+  function splitPay(c, i, o) {   // recebe a parte i (forma pode mudar na hora). Devolve a parte do caixa ou null
+    const s = c && c.split && c.split.shares[i]; if (!s || s.state === "paid" || c.cancelled) return null;
+    const part = payAdd(c, { amount: s.amount, method: o && o.method || s.method, at: o && o.at, proof: o && o.proof, share: i }); if (!part) return null;
+    if (o && o.payer) splitPayer(c, i, o.payer); return part;
+  }
+  function splitPayer(c, i, name) { const s = c && c.split && c.split.shares[i]; if (!s) return false; s.payer = String(name || "").replace(/\s+/g, " ").trim().slice(0, 30); if (!s.payer) delete s.payer; c.dirty = true; return true; }
+  /* Ajustar o valor de uma parte ABERTA (alguém avisou que paga mais ou menos): as outras partes abertas absorvem a diferença; partes já pagas não mudam. */
+  function splitAdjust(c, i, value) {
+    const sh = c && c.split && c.split.shares, s = sh && sh[i]; if (!s || c.received || c.cancelled) return { ok: false, why: "closed" };
+    if (s.state === "paid") return { ok: false, why: "paid" };
+    const open = sh.filter(x => x.state !== "paid"); if (open.length < 2) return { ok: false, why: "one" };
+    const paidC = sh.filter(x => x.state === "paid").reduce((a, x) => a + Math.round(x.amount * 100), 0), restTotal = (Math.round(c.amount * 100) - paidC) / 100;
+    const k = open.indexOf(s), b = splitRebalance(restTotal, open.map(x => ({ amount: x.amount, fixed: false })), k, value);
+    if (!b.max) return { ok: false, why: "sum" };
+    open.forEach((x, n) => { if (Math.round(x.amount * 100) !== Math.round(b.rows[n].amount * 100)) { x.amount = b.rows[n].amount; delete x.payload; delete x.ref; } });
+    c.dirty = true; return { ok: true, clamped: b.clamped, max: b.max };
+  }
+  /* Desfazer uma parte paga por engano: tira o pagamento do caixa e reabre a parte (a conta, se estava fechada, volta a ficar aberta). */
+  function splitUndo(c, i) {
+    const s = c && c.split && c.split.shares[i]; if (!s || s.state !== "paid" || c.cancelled) return false;
+    const k = (c.parts || []).findIndex(p => p.share === i); if (k < 0) return false;
+    c.parts.splice(k, 1); s.state = "open"; delete s.paidAt; delete s.cash; delete s.card;
+    if (c.received) { c.received = false; delete c.receivedAt; } c.dirty = true; return true;
+  }
+  function splitReset(c) { if (c && c.split) { c.split.shares.forEach(s => { s.state = "open"; delete s.paidAt; }); c.dirty = true; } }
   // Máscara de data/hora enquanto digita: 08122026 → 08/12/2026 · 081220261755 → 08/12/2026 17:55
   function maskDateTime(str) {
     const d = String(str || "").replace(/\D/g, "").slice(0, 12); let o = d.slice(0, 2);
@@ -999,8 +1063,15 @@
       if (!(Number(c.amount) > 0)) return;                                   // cobrança sem valor não tem o que conferir
       if (c.cancelled) return;                                               // cancelada/substituída: não é mais esperada no banco
       const state = c.received ? "recebido" : (c.proofIds && c.proofIds.length) ? "foto" : "pendente";
+      if (c.split && c.split.shares && c.split.shares.length) {   // conta dividida: cada parte em Pix é uma linha esperada no banco (as de dinheiro/cartão não passam pelo banco)
+        c.split.shares.filter(s => s.method === "pix").forEach(s => {
+          const sst = s.state === "paid" ? "recebido" : (c.proofIds && c.proofIds.length) ? "foto" : "pendente"; if (onlyPending && sst === "recebido") return;
+          rows.push({ id: c.id, key: c.id + "#" + s.i, share: s.i, ts: c.ts, code: (c.code || "") + " · " + (s.i + 1) + "/" + c.split.n, ref: c.ref || "", amount: round2(Number(s.amount)), client: s.payer || c.client || "", desc: c.desc || "", itens: "", items: [], state: sst, receivedAt: s.paidAt || "" });
+        });
+        return;
+      }
       if (onlyPending && c.received) return;
-      rows.push({ id: c.id, ts: c.ts, code: c.code || "", ref: c.ref || "", amount: round2(Number(c.amount)), client: c.client || "", desc: c.desc || "", itens: Array.isArray(c.rodada) && c.rodada.length ? c.rodada.map(i => i.qty + "× " + i.label).join(", ") : "", items: Array.isArray(c.rodada) ? c.rodada.map(i => { const q = Math.max(1, i.qty | 0), has = i.price !== undefined && i.price !== null && Number.isFinite(Number(i.price)); return { q, label: String(i.label || ""), price: has ? round2(Number(i.price)) : null, v: has ? round2(q * Number(i.price)) : null }; }) : [], state, receivedAt: c.received ? (c.receivedAt || "") : "", fotos: (c.proofIds || []).length });
+      rows.push({ id: c.id, key: c.id, ts: c.ts, code: c.code || "", ref: c.ref || "", amount: round2(Number(c.amount)), client: c.client || "", desc: c.desc || "", itens: Array.isArray(c.rodada) && c.rodada.length ? c.rodada.map(i => i.qty + "× " + i.label).join(", ") : "", items: Array.isArray(c.rodada) ? c.rodada.map(i => { const q = Math.max(1, i.qty | 0), has = i.price !== undefined && i.price !== null && Number.isFinite(Number(i.price)); return { q, label: String(i.label || ""), price: has ? round2(Number(i.price)) : null, v: has ? round2(q * Number(i.price)) : null }; }) : [], state, receivedAt: c.received ? (c.receivedAt || "") : "", fotos: (c.proofIds || []).length });
     });
     rows.sort((x, y) => String(x.ts).localeCompare(String(y.ts)) || String(x.id).localeCompare(String(y.id)));
     rows.forEach((r, i) => { r.n = i + 1; });
@@ -2394,7 +2465,7 @@
     INV_CAP, INV_KINDS, invKey, splitDelimited, parseExpected, inventoryReport, inventoryLookup, inventoryCsv,
     BATCH_CAP, batchKey, newBatch, batchAdd, batchRows, batchSummary, isProduct, isPay, csvSafe, toCsv, batchToCsv,
     SHORTENERS, BRANDS, brandCheck, analyzeUrl, assess, BANK_SITES, barcodeToLinha, parseWifi, parseVcard, gtinCheck, gtinKind,
-    salesList, salesDash, saleStatus, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, parseAliases, payBase, payLink, payLinkParse, parsePageRange, ocrCharVote, payPaid, payRest, payAdd, PAY_METHODS, maskDateTime, e2eBank, ISPB, ocrUnrotate, ocrLayout, ocrSuspects, ocrQtySuggest, moneyFromRead, timeFromRead, parseBrDateTime, ocrLocate, proofsToCsv, proofsToHtml, proofRows, sniffKind, docType, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
+    salesList, salesDash, saleStatus, SPLIT_MAX, splitEqual, splitRebalance, splitAdjust, splitUndo, splitSet, splitInfo, splitPay, splitPayer, splitReset, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, parseAliases, payBase, payLink, payLinkParse, parsePageRange, ocrCharVote, payPaid, payRest, payAdd, PAY_METHODS, maskDateTime, e2eBank, ISPB, ocrUnrotate, ocrLayout, ocrSuspects, ocrQtySuggest, moneyFromRead, timeFromRead, parseBrDateTime, ocrLocate, proofsToCsv, proofsToHtml, proofRows, sniffKind, docType, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
     ymKey, SOBRESCREVE, recKey, conflitoTexto, conflitoPartes, achaFornecedor, fzNorm, PLANO_GRUPOS, PLANO_PADRAO, dreGerencial, dreRalo, curvaABC, planoSugere, planoLista, planoGrupoDe, nfeParcelas, nfceChave, nfceTexto, nfceMatchProdutos, imgQualidade, IMGQ, contasAlertas, contasAlertaTexto, recurringState, cleanRecurring, cleanVoce, stmtNumber, stmtDate, parseStatement, matchStatement, matchContas, maskCpfDisplay, sha256Hex, sha256Bytes, auditAppend, auditVerify, auditHead, e2eInfo, parseReceipt, matchReceipt, normTxt, ocrFixNumbers, ocrFindE2E, ocrVoteE2E, ocrExtract, ocrMerge, ocrPayeeCheck, ocrTextDate, ocrIntAmount, parseMachineReport, STORE_METHODS, cleanStore, storeBalances, storeStockIn, storeCount, storeSell, storeVoid, storeSummary, storeApply, adminOverview, adminStores, reconcileBySector, suggestTermMap, gtinValid, privacyKinds, LOOKUP_HOSTS, lookupQuery, lookupUrl, lookupParse, safeLink, FLOW_ACTIONS, cleanFlows, storeSummaryText, storeReportSpec, fuzzyFind, storeLow, storeCartDesc, reconcileTotals, e2eKey, periodRange, closingSummary, chargesToCsv, fillTemplate, guideDirection, guideBox, guideHint, guideLevel, makeFallback,
     userSlug, nfeCheck, nfeMatch, nfePrice, nfeUnitCost, nfeApply, nfeFmtChave, nfeTitle, nfeGtin,
     BANKS, mod11Boleto, mod10, linhaToBarcode, dueDate, nfeValid, parseBoleto, classify

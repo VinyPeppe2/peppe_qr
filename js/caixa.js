@@ -100,13 +100,19 @@ function bxBlocksHtml(rows, hm, withCheck) {
   }).join("");
 }
 function bxData() { return C.pixLista(charges, new Date(), $("bxPeriod").value || "day", $("bxOnlyPend").checked); }
-async function bxBaixa(id) {
-  const c = charges.find(x => x.id === id); if (!c || c.received) return;
-  if (!(await uiConfirm(t("cf_confirm", { v: fmtMoney(c.amount), h: bxHm(c.ts) })))) return;
-  c.received = true; c.receivedAt = new Date().toISOString(); c.dirty = true; saveCharges(); renderCharges(); renderClosing();
+async function bxBaixa(key) {
+  const [id, si] = String(key).split("#"), c = charges.find(x => x.id === id); if (!c || c.received) return;
+  const sh = si !== undefined && c.split ? c.split.shares[Number(si)] : null;
+  if (si !== undefined && (!sh || sh.state === "paid")) return;
+  const amt = sh ? sh.amount : c.amount;
+  if (!(await uiConfirm(t("cf_confirm", { v: fmtMoney(amt), h: bxHm(c.ts) }) + (sh ? " (" + t("sp_part_of", { i: String(sh.i + 1), n: String(c.split.n) }) + ")" : "")))) return;
+  if (sh) { if (!C.splitPay(c, sh.i, { method: "pix" })) return; }
+  else { c.received = true; c.receivedAt = new Date().toISOString(); c.dirty = true; }
+  saveCharges(); renderCharges(); renderClosing();
   if (typeof cloudPush === "function") cloudPush(c);
-  if (typeof afterReceived === "function") afterReceived(c, "conferência no banco");
-  toast(t("cf_done", { v: fmtMoney(c.amount) })); renderBx();
+  if (typeof afterReceived === "function" && c.received) afterReceived(c, "conferência no banco"); else if (sh && typeof auditLog === "function") auditLog("split_pay", c, (sh.i + 1) + "/" + c.split.n + " " + fmtMoney(amt) + " Pix");
+  toast(t("cf_done", { v: fmtMoney(amt) })); renderBx();
+  if (typeof splitRefresh === "function") splitRefresh();
 }
 const bxNorm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 // Filtra a lista pelo que a pessoa vê no extrato: valor exato (78,60), valor inteiro (10), final do código (003), ou texto (nome/item)
@@ -119,19 +125,19 @@ function bxFilter(rows, q) {
     return bxNorm([r.code, r.itens, r.client, r.desc, r.ref].join(" ")).includes(nq);
   });
 }
-function bxOldestIds(rows) { const seen = new Map(); rows.forEach(r => { if (r.state !== "recebido") { const k = String(r.amount); if (!seen.has(k)) seen.set(k, { id: r.id, n: 0 }); seen.get(k).n++; } }); return new Set([...seen.values()].filter(x => x.n > 1).map(x => x.id)); }
+function bxOldestIds(rows) { const seen = new Map(); rows.forEach(r => { if (r.state !== "recebido") { const k = String(r.amount); if (!seen.has(k)) seen.set(k, { id: r.key || r.id, n: 0 }); seen.get(k).n++; } }); return new Set([...seen.values()].filter(x => x.n > 1).map(x => x.id)); }
 function bxEnter() {
   const d = bxData(), pend = bxFilter(d.rows, $("bxSearch").value).filter(r => r.state !== "recebido");
   if (!pend.length) { toast(t("cb_none")); return; }
   if (new Set(pend.map(r => r.amount)).size > 1) { toast(t("cb_many")); return; }
-  bxBaixa(pend[0].id).then(() => { $("bxSearch").value = ""; renderBx(); $("bxSearch").focus(); });
+  bxBaixa(pend[0].key || pend[0].id).then(() => { $("bxSearch").value = ""; renderBx(); $("bxSearch").focus(); });
 }
 function renderBx() {
   const d = bxData(), all = d.rows; d.rows = bxFilter(all, $("bxSearch").value); const oldest = bxOldestIds(d.rows);
   $("bxStats").replaceChildren(...[[String(d.rows.length), t("cf_n")], [fmtMoney(d.total), t("cf_total")], [fmtMoney(d.recebido), t("cx_received")], [d.nPend + " · " + fmtMoney(d.pendente), t("cx_pending")]].map(([b, l]) => el("div", { class: "stat" }, el("b", { text: b }), el("span", { text: l }))));
   const box = $("bxList"); box.replaceChildren();
   if (!d.rows.length) { box.append(el("p", { class: "hint", text: $("bxSearch").value.trim() ? t("cb_none") : t("cf_empty") })); return; }
-  d.rows.forEach(r => box.append(bxBlock(r, oldest.has(r.id))));
+  d.rows.forEach(r => box.append(bxBlock(r, oldest.has(r.key || r.id))));
 }
 /* cada Pix é um bloco: título (n · hora · valor · situação · Recebi) + código/cliente + itens em linhas «Qtde · Item · Valor» */
 function bxBlock(r, isOldest) {
@@ -150,7 +156,7 @@ function bxBlock(r, isOldest) {
     el("div", { class: "pxb-h" },
       el("b", { class: "grow", text: r.n + ". " + bxWhen(r) + " · " + fmtMoney(r.amount) }), isOldest ? el("span", { class: "chip", text: " 👉 " + t("cf_oldest") }) : null,
       el("span", { class: r.state === "recebido" ? "ok" : r.state === "foto" ? "warn" : "", text: t(BX_STATE[r.state]) + (r.state === "recebido" && r.receivedAt ? " " + bxHm(r.receivedAt) : "") }),
-      r.state === "recebido" ? null : el("button", { type: "button", class: "small primary", text: t("cf_got"), onclick: () => bxBaixa(r.id) })),
+      r.state === "recebido" ? null : el("button", { type: "button", class: "small primary", text: t("cf_got"), onclick: () => bxBaixa(r.key || r.id) })),
     ref ? el("div", { class: "hint pxb-ref", text: ref }) : null, list);
 }
 function bxRowsText(d) { return d.rows.map(r => r.n + ". " + bxWhen(r) + " | " + fmtMoney(r.amount) + " | " + bxWho(r) + " | " + t(BX_PLAIN[r.state])).join("\n"); }

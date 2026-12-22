@@ -287,6 +287,7 @@
   <div id="voceForm" class="hidden">
     <div class="field-row"><div class="field"><label for="voceLabel" data-i18n="voce_label"></label><input id="voceLabel" type="text" maxlength="24" autocomplete="off" data-i18n-ph="ph_voce_label"></div>
     <div class="field"><label for="voceAmount" data-i18n="voce_amount"></label><input id="voceAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div></div>
+    <div class="field"><label for="voceWhere" data-i18n="voce_where"></label><select id="voceWhere"></select></div>
     <button id="voceAddBtn" type="button" data-i18n="voce_add"></button>
   </div>
   <label class="check"><input type="checkbox" id="voceStart"><span data-i18n="voce_start"></span></label>
@@ -712,6 +713,8 @@
       <p class="hint" data-i18n="rc_set_desc"></p>
       <label class="check"><input type="checkbox" id="setPayCash"><span data-i18n="rc_set_cash"></span></label>
       <label class="check"><input type="checkbox" id="setPayCard"><span data-i18n="rc_set_card"></span></label>
+      <label class="check"><input type="checkbox" id="setSplitName"><span data-i18n="sp_set_name"></span></label>
+      <label class="check"><input type="checkbox" id="setSplitProof"><span data-i18n="sp_set_proof"></span></label>
       <label class="check"><input type="checkbox" id="setCashGuide"><span data-i18n="rc_guide"></span></label>
       <label class="check"><input type="checkbox" id="setCardPhoto"><span data-i18n="rc_set_photo"></span></label>
       <p class="hint" data-i18n="rc_set_photo_desc"></p>
@@ -960,7 +963,7 @@
     <div class="actions"><button id="stockCloseBtn" type="button" data-i18n="stk_cl_btn"></button><button id="stockDone" class="primary" type="button" data-i18n="pm_done"></button></div>
   </div>
 </div>
-<div id="pvPhoneModal" class="modal hidden" style="z-index:86" role="dialog" aria-modal="true" aria-labelledby="pvPhT">
+<div id="pvPhoneModal" class="modal hidden" style="z-index:93" role="dialog" aria-modal="true" aria-labelledby="pvPhT">
   <div class="modal-card">
     <div class="history-head"><h2 id="pvPhT" style="margin:0" data-i18n="pv_ph_title"></h2><button id="pvPhClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
     <p id="pvPhCur" class="hint"></p>
@@ -976,13 +979,51 @@
     </div>
   </div>
 </div>
-<div id="pvCodeModal" class="modal hidden" style="z-index:86" role="dialog" aria-modal="true" aria-labelledby="pvCodeModalT">
+<div id="pvCodeModal" class="modal hidden" style="z-index:93" role="dialog" aria-modal="true" aria-labelledby="pvCodeModalT">
   <div class="modal-card">
     <div class="history-head"><h2 id="pvCodeModalT" style="margin:0" data-i18n="pv_code_mtitle"></h2><button id="pvCodeMClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
     <p id="pvCodeMTo" class="hint"></p>
     <textarea id="pvCode" class="rv-note" rows="5" readonly spellcheck="false" aria-label="Código Pix"></textarea>
     <p class="hint" data-i18n="pv_code_mhint"></p>
     <div class="actions"><button id="pvCodeCopy" type="button" data-i18n="pv_code_copy"></button><button id="pvCodeGo" class="primary" type="button" data-i18n="pv_code_go"></button></div>
+  </div>
+</div>
+<div id="spSetup" class="modal hidden" style="z-index:89" role="dialog" aria-modal="true" aria-labelledby="spSetupT">
+  <div class="modal-card" style="max-width:460px">
+    <h2 id="spSetupT" style="margin:0 0 4px" data-i18n="sp_title"></h2>
+    <p id="spTotal" class="hint"></p>
+    <p style="margin:6px 0 0" data-i18n="sp_q"></p>
+    <div class="sp-step"><button id="spMinus" class="small sp-round" type="button" aria-label="−">−</button><b id="spN" aria-live="polite">2</b><button id="spPlus" class="small sp-round" type="button" aria-label="+">+</button></div>
+    <div class="sp-modes"><button id="spEqual" type="button" class="chip on" data-i18n="sp_equal"></button><button id="spCustom" type="button" class="chip" data-i18n="sp_custom"></button></div>
+    <div id="spRows"></div>
+    <p id="spCheck" class="hint" role="status"></p>
+    <div class="actions"><button id="spGo" class="primary" type="button" data-i18n="sp_go"></button><button id="spCancel" type="button" data-i18n="rev_close"></button></div>
+  </div>
+</div>
+<div id="spView" class="modal hidden" style="z-index:86" role="dialog" aria-modal="true" aria-labelledby="spVTitle">
+  <div class="modal-card" style="max-width:520px;max-height:94vh;overflow:auto">
+    <div class="history-head"><h2 id="spVTitle" style="margin:0"></h2><button id="spVClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
+    <p id="spVSub" class="hint"></p>
+    <div id="spDots" class="sp-dots"></div><div class="sp-bar"><i id="spBar"></i></div>
+    <p id="spProg" class="sp-prog" role="status"></p>
+    <div id="spVList"></div>
+    <p class="hint" data-i18n="sp_note"></p>
+    <div class="actions"><button id="spVClose2" type="button" data-i18n="rev_close"></button></div>
+  </div>
+</div>
+<div id="spQr" class="modal hidden" style="z-index:87" role="dialog" aria-modal="true" aria-labelledby="spQrT">
+  <div class="modal-card voce-qrcard">
+    <p id="spQrBiz" class="voce-qbiz"></p><h2 id="spQrT" style="margin:0"></h2>
+    <div id="spQrAmt" class="voce-qamt"></div><p id="spQrDesc" class="hint"></p>
+    <div id="spQrBox" class="voce-qr"></div>
+    <div class="actions"><button id="spQrOk" class="primary" type="button" data-i18n="voce_mark_paid"></button><button id="spQrWa" type="button" data-i18n="voce_wa"></button><button id="spQrFile" type="button" data-i18n="pr_btn_short"></button><button id="spQrCam" type="button" data-i18n="pr_cam_short"></button><button id="spQrClose" type="button" data-i18n="rev_close"></button></div>
+    <div class="actions"><button id="spQrCash" type="button" class="hidden" data-i18n="rc_btn_cash"></button><button id="spQrCard" type="button" class="hidden" data-i18n="rc_btn_card"></button><button id="spQrCopy" type="button" data-i18n="sp_copy"></button></div>
+    <p class="hint" data-i18n="voce_manual_note"></p>
+  </div>
+</div>
+<div id="spPrf" class="modal hidden" style="z-index:91" role="dialog" aria-modal="true" aria-labelledby="spPrfT">
+  <div class="modal-card"><h2 id="spPrfT" style="margin:0" data-i18n="sp_prf_title"></h2><p id="spPrfMsg" class="hint"></p>
+    <div class="actions"><button id="spPrfCam" class="primary" type="button" data-i18n="pr_cam_short"></button><button id="spPrfFile" type="button" data-i18n="pr_btn_short"></button><button id="spPrfSkip" type="button" data-i18n="sp_prf_skip"></button></div>
   </div>
 </div>
 <div id="voceModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="voceQrAmt">
@@ -995,6 +1036,7 @@
     <p id="voceQrValid" class="hint"></p>
     <div class="actions"><button id="voceQrPaid" class="primary" type="button"></button><button id="voceQrWa" type="button" data-i18n="voce_wa"></button><button id="voceQrProof" type="button" data-i18n="pr_btn_short"></button><button id="voceQrCam" type="button" data-i18n="pr_cam_short"></button><button id="voceQrClose" type="button" data-i18n="rev_close"></button></div>
     <div id="voceQrOther" class="actions hidden"><button id="voceQrCash" type="button" class="hidden" data-i18n="rc_btn_cash"></button><button id="voceQrCard" type="button" class="hidden" data-i18n="rc_btn_card"></button></div>
+    <div class="actions"><button id="voceQrSplit" type="button" class="hidden"></button></div>
     <p id="voceQrNote" class="hint"></p>
   </div>
 </div>
@@ -1080,6 +1122,8 @@
     <label class="check"><input type="checkbox" data-q="setKeepAwake"><span>💡 Tela sempre acesa</span></label>
     <label class="check"><input type="checkbox" data-q="setDivAlert"><span>⚠️ Aviso grande se o valor for diferente</span></label>
     <label class="check"><input type="checkbox" data-q="setPayCash"><span>💵 Aceitar dinheiro (troco)</span></label>
+    <label class="check"><input type="checkbox" data-q="setSplitName"><span data-i18n="sp_set_name_q"></span></label>
+    <label class="check"><input type="checkbox" data-q="setSplitProof"><span data-i18n="sp_set_proof_q"></span></label>
     <label class="check"><input type="checkbox" data-q="setPayCard"><span>💳 Aceitar cartão</span></label>
     <label class="check"><input type="checkbox" data-q="setBeep"><span>🔔 Bip</span></label>
     <label class="check"><input type="checkbox" data-q="setVibrate"><span>📳 Vibrar</span></label>
@@ -1109,6 +1153,7 @@
 <script src="js/voceclientes.js"></script>
 <script src="js/rascunho.js"></script>
 <script src="js/recebimento.js"></script>
+<script src="js/dividir.js"></script>
 <script src="js/promocoes.js"></script>
 <script src="js/estoque.js"></script>
 <script src="js/brindes.js"></script>

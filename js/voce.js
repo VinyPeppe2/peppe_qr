@@ -113,7 +113,7 @@ function voceCartRender() {
     el("button", { type: "button", class: "small", title: "Desconto neste item", "aria-label": "Desconto neste item: " + i.label, text: "%", onclick: () => mdOpen(i) }),
     el("b", { text: fmtMoney(i.price * i.qty) })))),
     el("div", { class: "cart-total" }, el("span", { text: "Total" }), el("span", { id: "voceCartTotal", text: fmtMoney(voceCartSum()) })),
-    el("div", { class: "actions" }, el("button", { id: "voceCartPay", class: "primary", type: "button", text: "Cobrar " + fmtMoney(voceCartSum()), onclick: voceCartPay }), el("button", { id: "voceCartUndo", type: "button", text: "↶ Desfazer último", onclick: voceCartUndo }), el("button", { id: "voceCartClear", type: "button", text: "Limpar", onclick: () => { voceCart = []; voceUndo = []; voceNotes = []; voceNotesWa = false; voceEditing = ""; renderVoce(); } })));
+    el("div", { class: "actions" }, el("button", { id: "voceCartPay", class: "primary", type: "button", text: "Cobrar " + fmtMoney(voceCartSum()), onclick: voceCartPay }), el("button", { id: "voceCartSplit", type: "button", text: t("sp_btn"), onclick: () => { voceSplitNext = true; try { voceCartPay(); } finally { voceSplitNext = false; } } }), el("button", { id: "voceCartUndo", type: "button", text: "↶ Desfazer último", onclick: voceCartUndo }), el("button", { id: "voceCartClear", type: "button", text: "Limpar", onclick: () => { voceCart = []; voceUndo = []; voceNotes = []; voceNotesWa = false; voceEditing = ""; renderVoce(); } })));
   { const cr = box.querySelector(".cart-rows"); if (cr) cr.scrollTop = cr.scrollHeight; }   // a última linha (ex.: desconto) sempre aparece
 }
 function voceCartPay() {
@@ -134,13 +134,18 @@ function renderVoce() {
   const prof = typeof pixProfile !== "undefined" && pixProfile;
   $("voceNeedPix").classList.toggle("hidden", !!prof);
   $("voceBiz").textContent = (settings.biz && settings.biz.name) || "";
-  voceBtns.forEach(b => {
+  voceBtns.forEach((b, bi) => {
     const card = el("button", { class: "voce-btn", type: "button", title: b.label + " · " + (b.amount ? fmtMoney(b.amount) : t("voce_free")), onclick: () => voceTap(b) },
       el("span", { class: "voce-l", text: b.label }), el("span", { class: "voce-v", text: b.amount ? fmtMoney(b.amount) : t("voce_free") }));
     const inCart = voceCart.find(x => x.key === b.id); if (voceMode === "cart" && inCart) card.append(el("span", { class: "voce-n", text: String(inCart.qty) }));
     if (voceEdit) card.append(el("span", { class: "voce-x", role: "button", "aria-label": t("ch_del"), text: "✕", onclick: e => { e.stopPropagation(); voceBtns = voceBtns.filter(x => x !== b); saveVoce(); renderVoce(); } }));
+    if (voceEdit) {   // ◀ ▶ mudam a posição do botão (a ordem é a da grade e do carrinho)
+      const mv = (d) => e => { e.stopPropagation(); const j = bi + d; if (j < 0 || j >= voceBtns.length) return; [voceBtns[bi], voceBtns[j]] = [voceBtns[j], voceBtns[bi]]; saveVoce(); renderVoce(); };
+      card.append(el("span", { class: "voce-mv" }, el("span", { role: "button", class: "voce-mvb" + (bi === 0 ? " off" : ""), "aria-label": t("voce_mv_l"), text: "◀", onclick: mv(-1) }), el("span", { role: "button", class: "voce-mvb" + (bi === voceBtns.length - 1 ? " off" : ""), "aria-label": t("voce_mv_r"), text: "▶", onclick: mv(1) })));
+    }
     grid.append(card);
   });
+  if (voceEdit) { const sel = $("voceWhere"), cur = sel.value; sel.replaceChildren(el("option", { value: "end", text: t("voce_where_end") }), ...voceBtns.map(b => el("option", { value: b.id, text: t("voce_where_before", { x: b.label }) }))); sel.value = [...sel.options].some(o => o.value === cur) ? cur : "end"; }
   if (typeof lojaQuickSell === "function") store.products.filter(p => p.quick && !p.off).slice(0, 24).forEach(p => grid.append(el("button", { class: "voce-btn", type: "button", title: p.name + " · " + (p.price ? fmtMoney(p.price) : t("voce_free")), onclick: () => { if (!voceEdit) lojaQuickSell(p); } },
     prodThumb(p), el("span", { class: "voce-l", text: p.name }), el("span", { class: "voce-v", text: p.price ? fmtMoney(p.price) : t("voce_free") }))));
   if (voceBtns.length < VOCE_MAX) grid.append(el("button", { class: "voce-btn voce-add", type: "button", onclick: () => voceTap({ id: "free", label: t("voce_free_btn"), amount: 0, desc: "" }) },
@@ -154,7 +159,8 @@ function voceAdd() {
   const label = $("voceLabel").value.replace(/\s+/g, " ").trim(), amount = C.moneyParse($("voceAmount").value);
   if (!label) { toast(t("voce_need_label")); return; }
   if (voceBtns.length >= VOCE_MAX) { toast(t("voce_full")); return; }
-  voceBtns.push({ id: newId(), label: label.slice(0, 24), amount: amount || 0, desc: label.slice(0, 60) });
+  const nb = { id: newId(), label: label.slice(0, 24), amount: amount || 0, desc: label.slice(0, 60) }, at = voceBtns.findIndex(b => b.id === $("voceWhere").value);
+  if (at >= 0) voceBtns.splice(at, 0, nb); else voceBtns.push(nb);   // «Antes de X» ou no final
   saveVoce(); $("voceLabel").value = ""; $("voceAmount").value = ""; renderVoce();
 }
 function voceTap(b) {
