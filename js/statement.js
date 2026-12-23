@@ -23,9 +23,19 @@ async function stmtStart(file) {
   let text = ""; try { text = await stmtRead(file); } catch (e) { PeppeGuard.log("statement:read", e); }
   stmtFromText(text, file.name);
 }
+/* v7.7.0 · extrato só na MEMÓRIA desta sessão (some ao recarregar; o arquivo nunca é guardado). Serve apenas para DICA na conferência. */
+let stmtMem = [];
+function stmtHints(r) {   // entradas do extrato com o mesmo valor, no dia da venda ou no seguinte, ainda não usadas
+  if (!stmtMem.length || !r || !(r.amount > 0)) return [];
+  const cents = Math.round(r.amount * 100), d0 = new Date(r.ts), key = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"), d1 = new Date(d0.getTime() + 86400000);
+  const days = [key(d0), key(d1)];
+  return stmtMem.filter(e => e.amount > 0 && Math.round(e.amount * 100) === cents && days.includes(e.day) && !stmtUsed.includes(e.id)).slice(0, 2)
+    .map(e => t("st_mem_hint", { v: fmtMoney(e.amount), d: e.day.slice(8, 10) + "/" + e.day.slice(5, 7), h: e.time || "" }).replace(/\s+\)/, ")"));
+}
 function stmtFromText(text, name) {
   const p = C.parseStatement(text);
   if (!p.entries.length) { toast(t("st_none_read")); return; }
+  stmtMem = p.entries.slice(0, 2000);
   stmtRows = C.matchStatement(p.entries, charges, stmtUsed).slice(0, 300);
   try { stmtCt = (typeof store !== "undefined" && store.contas && store.contas.length) ? C.matchContas(p.entries, store.contas, stmtUsed, CT().hojeISO(), store.fornecedores).filter(r => r.status !== "used").slice(0, 300) : []; } catch (e) { PeppeGuard.log("statement:contas", e); stmtCt = []; }
   stmtOpen(name || "", p);
@@ -85,7 +95,7 @@ function stmtApply() {
     const c = stmtCharge(r.sel.value); if (!c || c.stmtId) continue;
     used.add(c.id);
     const wasReceived = c.received;
-    c.stmtId = r.entry.id; c.stmtAt = now; c.dirty = true;
+    c.stmtId = r.entry.id; c.stmtAt = now; c.dirty = true; C.bankConfirm(c, null, "extrato");
     if (!c.received) { c.received = true; c.receivedAt = r.entry.day + "T" + (r.entry.time || "12:00") + ":00"; try { c.receivedAt = new Date(c.receivedAt).toISOString(); } catch { c.receivedAt = now; } }
     stmtUsed.push(r.entry.id); n++;
     if (typeof auditLog === "function") auditLog("statement", c, r.entry.day + " " + fmtMoney(r.entry.amount) + " " + r.entry.id.slice(0, 8));
@@ -101,7 +111,7 @@ const STMT_SAMPLE = () => {
   return "Extrato de exemplo (demonstração)\nData;Histórico;Docto.;Crédito (R$);Débito (R$);Saldo (R$)\n" + f(d) + ";PIX RECEBIDO ANA SOUZA;0012345;78,60;;1.328,60\n" + f(d) + ";TARIFA;;;-12,50;1.316,10\n" + f(d) + ";PAG BOLETO INTERNET FIBRA;0012401;;-99,00;1.217,10\n" + f(d) + ";PIX ENVIADO GAS E CIA;0012402;;-130,00;1.087,10\n" + f(d) + ";TRANSF PIX RECEBIDA BRUNO LIMA;0012399;120,00;;1.436,10\n" + f(d) + ";PIX RECEBIDO FULANO;0012400;999,99;;2.436,09\n";
 };
 PeppeGuard.step("statement#1", () => {
-  $("stmtBtn").onclick = () => $("stmtFile").click();
+  $("stmtBtn").onclick = () => $("stmtFile").click(); if ($("stmtBtn2")) $("stmtBtn2").onclick = () => $("stmtFile").click();
   $("stmtFile").onchange = () => { const f = $("stmtFile").files && $("stmtFile").files[0]; $("stmtFile").value = ""; stmtStart(f); };
   $("stmtConfirm").onclick = stmtApply;
   $("stmtClose").onclick = () => { $("stmtModal").classList.add("hidden"); stmtRows = []; stmtCt = []; };

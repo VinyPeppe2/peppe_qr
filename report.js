@@ -43,6 +43,9 @@
   }
 
   function build(jsPDF, spec) {
+    const S = spec && spec.ink === "saver";   // «econômico»: sem faixas, sem fundos cinza/azul e texto preto (gasta quase nada de tinta)
+    const CK = S ? Object.assign({}, COLOR, { ink: [0, 0, 0], muted: [55, 55, 55], line: [120, 120, 120], head: [255, 255, 255], zebra: [255, 255, 255], ok: [0, 0, 0], warn: [0, 0, 0], bad: [0, 0, 0] }) : COLOR;
+    const lvC = l => S ? CK.ink : levelColor(l);
     const doc = new jsPDF({ unit: "pt", format: "a4", compress: true });
     const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
     const M = 40, CW = W - 2 * M, BOTTOM = H - 58;
@@ -67,8 +70,14 @@
 
     const draw = {
       title(b) {
-        fill(COLOR.band); doc.rect(0, 0, W, 92, "F");
-        fill(COLOR.accent); doc.rect(0, 92, W, 3, "F");
+        if (S) {
+          font("helvetica", "bold", 18); text([0, 0, 0]); doc.text(safe(b.title), M, 40);
+          font("helvetica", "normal", 10.5); text(CK.muted); const sub = wrap(b.subtitle || "", CW, 2); doc.text(sub, M, 57);
+          font("helvetica", "normal", 8.5); doc.text(safe(b.meta || ""), M, 57 + sub.length * 12 + 2);
+          stroke([0, 0, 0]); doc.setLineWidth(1); doc.line(M, 82, W - M, 82); y = 96; return;
+        }
+        fill(CK.band); doc.rect(0, 0, W, 92, "F");
+        fill(CK.accent); doc.rect(0, 92, W, 3, "F");
         font("helvetica", "bold", 20); text([255, 255, 255]); doc.text(safe(b.title), M, 42);
         font("helvetica", "normal", 11); text([200, 214, 232]);
         const sub = wrap(b.subtitle || "", CW, 2); doc.text(sub, M, 62);
@@ -77,8 +86,8 @@
       },
       heading(b) {
         ensure(60); y += 6;
-        font("helvetica", "bold", 12.5); text(COLOR.ink); doc.text(safe(b.text), M, y + 11);
-        stroke(COLOR.line); doc.setLineWidth(0.8); doc.line(M, y + 18, W - M, y + 18);
+        font("helvetica", "bold", 12.5); text(CK.ink); doc.text(safe(b.text), M, y + 11);
+        stroke(CK.line); doc.setLineWidth(0.8); doc.line(M, y + 18, W - M, y + 18);
         y += 28;
       },
       kv(b) {
@@ -87,11 +96,11 @@
           ensure(ch + 8);
           b.items.slice(i, i + cols).forEach((it, j) => {
             const x = M + j * (cw + gap);
-            fill([255, 255, 255]); stroke(COLOR.line); doc.setLineWidth(0.8); doc.roundedRect(x, y, cw, ch, 5, 5, "FD");
+            fill([255, 255, 255]); stroke(CK.line); doc.setLineWidth(0.8); doc.roundedRect(x, y, cw, ch, 5, 5, "FD");
             let size = 15; font("helvetica", "bold", size);
             while (size > 9 && doc.getTextWidth(safe(it.value)) > cw - 16) { size -= 1; doc.setFontSize(size); }
-            text(COLOR.ink); doc.text(safe(it.value), x + 8, y + 21);
-            font("helvetica", "normal", 8.5); text(COLOR.muted);
+            text(CK.ink); doc.text(safe(it.value), x + 8, y + 21);
+            font("helvetica", "normal", 8.5); text(CK.muted);
             doc.text(wrap(it.label, cw - 16, 2), x + 8, y + 34);
           });
           y += ch + gap;
@@ -102,21 +111,20 @@
         font("helvetica", "normal", 9.5);
         const lines = wrap(b.text, CW - 26), h = lines.length * 12 + 12;
         ensure(h + 8);
-        fill(levelBg(b.level)); doc.rect(M, y, CW, h, "F");
-        fill(levelColor(b.level)); doc.rect(M, y, 4, h, "F");
-        text(COLOR.ink); doc.text(lines, M + 14, y + 15);
+        if (S) { stroke(CK.line); doc.setLineWidth(0.8); doc.rect(M, y, CW, h); } else { fill(levelBg(b.level)); doc.rect(M, y, CW, h, "F"); fill(lvC(b.level)); doc.rect(M, y, 4, h, "F"); }
+        text(CK.ink); doc.text(lines, M + 14, y + 15);
         y += h + 8;
       },
       qr(b) {
         const n = b.matrix.length, size = 96, cell = size / n;
         ensure(size + 24);
-        fill([255, 255, 255]); stroke(COLOR.line); doc.setLineWidth(0.8); doc.rect(M, y, size + 8, size + 8, "FD"); fill([0, 0, 0]);
+        fill([255, 255, 255]); stroke(CK.line); doc.setLineWidth(0.8); doc.rect(M, y, size + 8, size + 8, "FD"); fill([0, 0, 0]);
         b.matrix.forEach((row, r) => row.forEach((on, k) => { if (on) doc.rect(M + 4 + k * cell, y + 4 + r * cell, cell + 0.25, cell + 0.25, "F"); }));
-        font("helvetica", "normal", 8.5); text(COLOR.muted); doc.text(wrap(b.caption || "", CW - size - 24), M + size + 20, y + 16);
+        font("helvetica", "normal", 8.5); text(CK.muted); doc.text(wrap(b.caption || "", CW - size - 24), M + size + 20, y + 16);
         y += size + 16;
       },
       note(b) {
-        font("helvetica", "normal", 8.5); text(COLOR.muted);
+        font("helvetica", "normal", 8.5); text(CK.muted);
         const lines = wrap(b.text, CW);
         ensure(lines.length * 11 + 6);
         doc.text(lines, M, y + 9); y += lines.length * 11 + 8;
@@ -126,12 +134,13 @@
         const pad = 5, lineH = 10.5, widths = b.cols.map(c => c.w * CW);
         const xs = widths.reduce((a, w, i) => (a.push(i ? a[i - 1] + widths[i - 1] : M), a), []);
         const header = () => {
-          fill(COLOR.head); doc.rect(M, y, CW, 20, "F");
-          font("helvetica", "bold", 8.5); text(COLOR.ink);
+          if (!S) { fill(CK.head); doc.rect(M, y, CW, 20, "F"); }
+          font("helvetica", "bold", 8.5); text(CK.ink);
           b.cols.forEach((c, i) => {
             const tx = c.align === "right" ? xs[i] + widths[i] - pad : xs[i] + pad;
             doc.text(safe(c.title), tx, y + 13, c.align === "right" ? { align: "right" } : undefined);
           });
+          if (S) { stroke([0, 0, 0]); doc.setLineWidth(0.8); doc.line(M, y + 20, W - M, y + 20); }
           y += 20;
         };
         // mede a linha antes de desenhar, para nunca cortar no meio
@@ -150,17 +159,17 @@
         b.rows.forEach((row, ri) => {
           const m = measure(row);
           if (y + m.total > BOTTOM) { newPage(); header(); }
-          if (row.head) { const nx = b.rows[ri + 1]; if (nx && !nx.head && y + m.total + measure(nx).total > BOTTOM) { newPage(); header(); } fill(COLOR.head); doc.rect(M, y, CW, m.total, "F"); }   // linha-título de grupo: nunca fica sozinha no fim da página
-          else if (ri % 2 && !b.noZebra) { fill(COLOR.zebra); doc.rect(M, y, CW, m.total, "F"); }
+          if (row.head) { const nx = b.rows[ri + 1]; if (nx && !nx.head && y + m.total + measure(nx).total > BOTTOM) { newPage(); header(); } if (S) { stroke([0, 0, 0]); doc.setLineWidth(0.6); doc.line(M, y, W - M, y); } else { fill(CK.head); doc.rect(M, y, CW, m.total, "F"); } }   // linha-título de grupo: nunca fica sozinha no fim da página
+          else if (ri % 2 && !b.noZebra) { fill(CK.zebra); doc.rect(M, y, CW, m.total, "F"); }
           b.cols.forEach((c, i) => {
             const isLevel = c.level && row.level;
             font(c.mono ? "courier" : "helvetica", isLevel || row.head ? "bold" : "normal", c.mono ? 7.5 : 8.5);
-            text(isLevel ? levelColor(row.level) : COLOR.ink);
+            text(isLevel ? lvC(row.level) : CK.ink);
             const tx = c.align === "right" ? xs[i] + widths[i] - pad : xs[i] + pad;
             doc.text(m.cells[i], tx, y + 12, c.align === "right" ? { align: "right" } : undefined);
           });
-          if (m.sub.length) { font("courier", "normal", 7); text(COLOR.muted); doc.text(m.sub, M + pad, y + m.main + 2); }
-          stroke(COLOR.line); doc.setLineWidth(0.5); doc.line(M, y + m.total, W - M, y + m.total);
+          if (m.sub.length) { font("courier", "normal", 7); text(CK.muted); doc.text(m.sub, M + pad, y + m.main + 2); }
+          stroke(CK.line); doc.setLineWidth(0.5); doc.line(M, y + m.total, W - M, y + m.total);
           y += m.total;
         });
         y += 12;
@@ -173,8 +182,8 @@
     const n = doc.getNumberOfPages(), f = spec.footer || {};
     for (let i = 1; i <= n; i++) {
       doc.setPage(i);
-      stroke(COLOR.line); doc.setLineWidth(0.6); doc.line(M, H - 46, W - M, H - 46);
-      font("helvetica", "normal", 7.5); text(COLOR.muted);
+      stroke(CK.line); doc.setLineWidth(0.6); doc.line(M, H - 46, W - M, H - 46);
+      font("helvetica", "normal", 7.5); text(CK.muted);
       doc.text(wrap(f.disclaimer || "", CW - 90, 2), M, H - 35);
       doc.text(safe(String(f.page || "{p}/{n}").replace("{p}", i).replace("{n}", n)), W - M, H - 35, { align: "right" });
       doc.text(safe(f.left || ""), M, H - 15);

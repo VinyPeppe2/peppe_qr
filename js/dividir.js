@@ -86,9 +86,12 @@ function splitRender() {
       el("button", { type: "button", class: "small", text: t("sp_edit_amt"), onclick: () => spEditAmt(c, s.i) }),
       el("button", { type: "button", class: "small", text: t("sp_switch") + " ⟳", title: t("sp_switch"), onclick: () => { s.method = SP_M[(SP_M.indexOf(s.method) + 1) % SP_M.length]; c.dirty = true; saveCharges(); splitRender(); } }));
     const np = (c.proofIds || []).filter(id => { const pr = proofs.find(x => x.id === id); return pr && pr.share === s.i; }).length;
+    const bw = s.state === "paid" && C.bankState(c, s.i) === "wait" ? el("span", { class: "pill w", text: "⏳ " + t("cf_s_wait_short") }) : null; if (bw) head.append(bw);
     const warn = spNeedsProof(c, s) ? el("span", { class: "pill w sp-noprf", text: "⚠ " + t("sp_noproof") }) : null; if (warn) head.append(warn);
-    const prf = m === "pix" ? el("div", { class: "actions sp-acts sp-prf" }, el("button", { type: "button", class: "small", text: "📎 " + t("sp_proof") + (np ? " (" + np + ")" : ""), onclick: () => spProof(c, s.i, false) }), el("button", { type: "button", class: "small", text: "📷 " + t("sp_photo"), onclick: () => spProof(c, s.i, true) })) : null;
-    return el("div", { class: rowCls }, head, who, acts, prf);
+    const prf = m === "pix" ? el("div", { class: "actions sp-acts sp-prf" }, el("button", { type: "button", class: "small", text: "📎 " + t("sp_proof") + (np ? " (" + np + ")" : ""), onclick: () => spProof(c, s.i, false) }), el("button", { type: "button", class: "small", text: "📷 " + t("sp_photo"), onclick: () => spProof(c, s.i, true) }), np ? proofEye({ id: c.id, share: s.i }) : null) : null;
+    const pfl = m === "pix" || paid ? rowPf({ id: c.id, share: s.i }) : [];
+    const pfe = pfl.length ? el("div", { class: "pxb-note div sp-pf", text: "🔍 " + pfl.join(" · ") }) : null;
+    return el("div", { class: rowCls }, head, who, pfe, acts, prf);
   }));
 }
 function spAfterPaid(c, i, how) {
@@ -204,6 +207,7 @@ PeppeGuard.step("dividir#1", () => {
   $("spQrCard").onclick = () => { if (spQrCur) { const q = spQrCur; $("spQr").classList.add("hidden"); rcShareOpen(q.c, q.i, "cartao"); } };
   $("spQrFile").onclick = () => { if (spQrCur) spProof(spQrCur.c, spQrCur.i, false); }; $("spQrCam").onclick = () => { if (spQrCur) spProof(spQrCur.c, spQrCur.i, true); };
   $("setSplitProof").checked = settings.splitProof !== false; $("setSplitProof").onchange = e => { settings.splitProof = e.target.checked; saveSettings(); };
+  $("setProofRead").checked = settings.proofAutoRead !== false; $("setProofRead").onchange = e => { settings.proofAutoRead = e.target.checked; saveSettings(); };
   $("spQrCopy").onclick = () => { if (spQrCur) copyText(spQrCur.p, t("pix_copied")); };
   ["spSetup", "spView", "spQr"].forEach(id => $(id).addEventListener("click", e => { if (e.target === $(id)) $(id).classList.add("hidden"); }));
   document.addEventListener("keydown", e => { if (e.key !== "Escape" || !$("dlgModal").classList.contains("hidden")) return; for (const id of ["spPrf", "spQr", "spSetup", "spView"]) if (!$(id).classList.contains("hidden")) { $(id).classList.add("hidden"); break; } });

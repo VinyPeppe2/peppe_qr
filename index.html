@@ -481,16 +481,10 @@
       <button id="tplReset" class="small" type="button" data-i18n="tpl_reset"></button>
     </details>
   </div>
-  <div class="panel" id="confPanel" style="grid-column:1/-1">
-    <div class="history-head"><h2 style="margin:0" data-i18n="cf_title"></h2>
-      <select id="bxPeriod" class="small" data-i18n-label="cf_title"><option value="day" data-i18n="cx_day"></option><option value="week" data-i18n="cx_week"></option><option value="month" data-i18n="cx_month"></option></select></div>
-    <p class="hint" data-i18n="cf_hint"></p>
-    <div class="field"><input id="bxSearch" type="search" inputmode="search" autocomplete="off" data-i18n-ph="cf_search" aria-label="Buscar no extrato" placeholder="Buscar no extrato: valor, nome, item ou código"></div>
-    <p class="hint" data-i18n="cf_search_hint"></p>
-    <label class="check"><input type="checkbox" id="bxOnlyPend"><span data-i18n="cf_only_pend"></span></label>
-    <div id="bxStats" class="stats batch-stats"></div>
-    <div id="bxList" class="batch-list"></div>
-    <div class="actions"><button id="bxView" type="button" class="primary" data-i18n="cf_view"></button><button id="bxWa" type="button" data-i18n="cf_wa"></button><button id="bxCopy" type="button" data-i18n="cx_copy"></button><button id="bxCsv" type="button" data-i18n="cx_csv"></button><button id="bxPdf" type="button" data-i18n="cx_pdf"></button></div>
+  <div class="panel" style="grid-column:1/-1">
+    <div class="history-head"><h2 style="margin:0" data-i18n="cf_title"></h2></div>
+    <p class="hint" data-i18n="cf_moved"></p>
+    <div class="actions"><button id="openConfBtn" type="button" class="primary" data-i18n="cf_open"></button></div>
   </div>
   <div class="panel" id="closingPanel" style="grid-column:1/-1">
     <div class="history-head"><h2 style="margin:0" data-i18n="cx_title"></h2>
@@ -715,6 +709,7 @@
       <label class="check"><input type="checkbox" id="setPayCard"><span data-i18n="rc_set_card"></span></label>
       <label class="check"><input type="checkbox" id="setSplitName"><span data-i18n="sp_set_name"></span></label>
       <label class="check"><input type="checkbox" id="setSplitProof"><span data-i18n="sp_set_proof"></span></label>
+      <label class="check"><input type="checkbox" id="setProofRead"><span data-i18n="pf_set"></span></label>
       <label class="check"><input type="checkbox" id="setCashGuide"><span data-i18n="rc_guide"></span></label>
       <label class="check"><input type="checkbox" id="setCardPhoto"><span data-i18n="rc_set_photo"></span></label>
       <p class="hint" data-i18n="rc_set_photo_desc"></p>
@@ -837,11 +832,24 @@
   <div class="modal-card sales-card">
     <div class="history-head sales-head"><h2 id="salesTitle" style="margin:0">🧾 Vendas</h2><button id="salesClose" class="small" type="button" aria-label="Fechar" style="width:auto;flex:none">✕</button></div>
     <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
-      <div class="seg" role="tablist" aria-label="Visão"><button id="salesTabList" type="button" role="tab" aria-selected="true">Vendas</button><button id="salesTabDash" type="button" role="tab" aria-selected="false">Painel</button></div>
+      <div class="seg" role="tablist" aria-label="Visão"><button id="salesTabList" type="button" role="tab" aria-selected="true">Vendas</button><button id="salesTabConf" type="button" role="tab" aria-selected="false" data-i18n="cf_tab"></button><button id="salesTabDash" type="button" role="tab" aria-selected="false">Painel</button></div>
       <select id="salesPeriod" aria-label="Período" title="Período"><option value="day">Hoje</option><option value="week">7 dias</option><option value="month">Mês</option></select>
     </div>
     <div class="field sales-find"><input id="salesSearch" type="search" autocomplete="off" spellcheck="false" placeholder="🔎 Filtrar: vendedor, item, cliente, código, valor, situação…" aria-label="Filtrar vendas por qualquer texto (vendedor, item, cliente, código, valor, situação)" title="Filtro coringa: digite uma ou mais palavras (ex.: ana pago 25)"><p id="salesFound" class="hint" role="status" aria-live="polite" style="margin:2px 0 0"></p></div>
     <div id="salesBody" class="sales-body"></div>
+    <div id="salesConf" class="hidden">
+  <div id="confPanel">
+    <div class="history-head"><h2 style="margin:0" data-i18n="cf_title"></h2>
+      <select id="bxPeriod" class="small" data-i18n-label="cf_title"><option value="day" data-i18n="cx_day"></option><option value="week" data-i18n="cx_week"></option><option value="month" data-i18n="cx_month"></option></select></div>
+    <p class="hint" data-i18n="cf_hint"></p>
+    <div class="field"><input id="bxSearch" type="search" inputmode="search" autocomplete="off" data-i18n-ph="cf_search" aria-label="Buscar no extrato" placeholder="Buscar no extrato: valor, nome, item ou código"></div>
+    <p class="hint" data-i18n="cf_search_hint"></p>
+    <label class="check"><input type="checkbox" id="bxOnlyPend"><span data-i18n="cf_only_pend"></span></label>
+    <div id="bxStats" class="stats batch-stats"></div>
+    <div id="bxList" class="batch-list"></div>
+    <div class="actions"><button id="bxLoteBtn" type="button" class="primary" data-i18n="lt_btn"></button><button id="stmtBtn2" type="button" data-i18n="cf_import"></button><button id="bxView" type="button" class="primary" data-i18n="cf_view"></button><button id="bxWa" type="button" data-i18n="cf_wa"></button><button id="bxCopy" type="button" data-i18n="cx_copy"></button><button id="bxCsv" type="button" data-i18n="cx_csv"></button><button id="bxPdf" type="button" data-i18n="cx_pdf"></button></div>
+  </div>
+    </div>
     <p class="hint">Lista gerencial deste aparelho, não é documento fiscal. «Recebido» só vale depois de conferir no extrato do banco. O app não devolve dinheiro: faça o estorno no banco e registre aqui.</p>
   </div>
 </div>
@@ -1026,6 +1034,25 @@
     <div class="actions"><button id="spPrfCam" class="primary" type="button" data-i18n="pr_cam_short"></button><button id="spPrfFile" type="button" data-i18n="pr_btn_short"></button><button id="spPrfSkip" type="button" data-i18n="sp_prf_skip"></button></div>
   </div>
 </div>
+<div id="voceLook" class="modal hidden" style="z-index:90" role="dialog" aria-modal="true" aria-labelledby="vlT">
+  <div class="modal-card vl-card"><h2 id="vlT" style="margin:0" data-i18n="vl_title"></h2>
+    <div id="vlPrev" class="voce-btn voce-prev"></div>
+    <label class="vl-f"><span data-i18n="vl_name"></span><input id="vlLabel" type="text" maxlength="24" autocomplete="off"></label>
+    <label class="vl-f"><span data-i18n="vl_amount"></span><input id="vlAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></label>
+    <fieldset class="vl-case"><legend data-i18n="vl_case"></legend>
+      <label class="check"><input type="radio" name="vlCase" value="up"><span data-i18n="vl_c_up"></span></label>
+      <label class="check"><input type="radio" name="vlCase" value="low"><span data-i18n="vl_c_low"></span></label>
+      <label class="check"><input type="radio" name="vlCase" value="title"><span data-i18n="vl_c_title"></span></label>
+      <label class="check"><input type="radio" name="vlCase" value="asis"><span data-i18n="vl_c_asis"></span></label>
+    </fieldset>
+    <label class="vl-f"><span data-i18n="vl_icon"></span><input id="vlIcon" type="text" maxlength="8" autocomplete="off" placeholder="🍰"></label>
+    <div class="vl-f"><span data-i18n="vl_img"></span><div class="actions"><input id="vlImg" type="file" accept="image/*" class="hidden"><button id="vlPick" type="button" class="small" data-i18n="vl_pick"></button><button id="vlShoot" type="button" class="small" data-i18n="vl_shoot"></button><button id="vlImgClear" type="button" class="small" data-i18n="vl_img_clear"></button></div></div>
+    <div id="vlCropBox" class="vl-cropbox hidden"><canvas id="vlCrop" width="240" height="112" aria-label="Enquadramento da imagem"></canvas><label class="vl-f"><span data-i18n="vl_zoom"></span><input id="vlZoom" type="range" min="1" max="3" step="0.05" value="1"></label><p class="hint" data-i18n="vl_crop_hint"></p></div>
+    <label class="check"><input type="checkbox" id="vlGlass"><span data-i18n="vl_glass"></span></label>
+    <p class="hint" data-i18n="vl_hint"></p>
+    <div class="actions"><button id="vlSave" class="primary" type="button" data-i18n="vl_save"></button><button id="vlCancel" type="button" data-i18n="cancel"></button></div>
+  </div>
+</div>
 <div id="voceModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="voceQrAmt">
   <div class="modal-card voce-qrcard">
     <p id="voceQrBiz" class="voce-qbiz"></p>
@@ -1082,6 +1109,28 @@
     <div class="actions"><button id="bxPrint" class="primary" type="button" data-i18n="cf_print"></button><button id="bxPdf2" type="button" data-i18n="cx_pdf"></button><button id="bxModalClose2" type="button" data-i18n="rev_close"></button></div>
   </div>
 </div>
+<div id="loteModal" class="modal hidden" style="z-index:89;padding:0" role="dialog" aria-modal="true" aria-labelledby="ltTitle">
+  <div class="modal-card lote-card">
+    <div class="history-head"><h2 id="ltTitle" style="margin:0" data-i18n="lt_title"></h2><button id="ltClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
+    <details id="ltFilters" class="lt-filters" open><summary data-i18n="lt_filters"></summary>
+      <div class="lt-fgrid">
+        <label><span data-i18n="lt_f_period"></span><select id="ltPeriod"><option value="day" data-i18n="cx_day"></option><option value="week" data-i18n="cx_week"></option><option value="month" data-i18n="cx_month"></option></select></label>
+        <label><span data-i18n="lt_f_state"></span><select id="ltState"><option value="open" data-i18n="lt_f_open"></option><option value="wait" data-i18n="lt_f_wait"></option><option value="pend" data-i18n="lt_f_pend"></option><option value="div" data-i18n="lt_f_div"></option></select></label>
+        <label><span data-i18n="lt_f_proof"></span><select id="ltProof"><option value="all" data-i18n="lt_f_all"></option><option value="with" data-i18n="lt_f_with"></option><option value="without" data-i18n="lt_f_without"></option></select></label>
+        <label><span data-i18n="lt_f_min"></span><input id="ltMin" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></label>
+        <label><span data-i18n="lt_f_max"></span><input id="ltMax" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></label>
+        <label class="lt-wide"><span data-i18n="lt_f_text"></span><input id="ltText" type="search" autocomplete="off" data-i18n-ph="cf_search"></label>
+      </div>
+      <div class="actions"><button id="ltApply" type="button" class="primary" data-i18n="lt_apply"></button><button id="ltClear" type="button" data-i18n="lt_clear"></button></div>
+    </details>
+    <div id="ltProg" class="lt-prog" role="status" aria-live="polite"></div>
+    <div class="lt-bar"><span id="ltBar"></span></div>
+    <div id="ltStats" class="hint"></div>
+    <div id="ltBody" class="lt-body"></div>
+    <div id="ltActs" class="actions lt-acts"></div>
+    <p class="hint" data-i18n="lt_keys"></p>
+  </div>
+</div>
 <div id="stmtModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="stmtTitle">
   <div class="modal-card">
     <div class="history-head"><h2 id="stmtTitle" style="margin:0" data-i18n="stk_title"></h2><button id="stmtClose" class="small" type="button">✕</button></div>
@@ -1124,6 +1173,7 @@
     <label class="check"><input type="checkbox" data-q="setPayCash"><span>💵 Aceitar dinheiro (troco)</span></label>
     <label class="check"><input type="checkbox" data-q="setSplitName"><span data-i18n="sp_set_name_q"></span></label>
     <label class="check"><input type="checkbox" data-q="setSplitProof"><span data-i18n="sp_set_proof_q"></span></label>
+    <label class="check"><input type="checkbox" data-q="setProofRead"><span data-i18n="pf_set_q"></span></label>
     <label class="check"><input type="checkbox" data-q="setPayCard"><span>💳 Aceitar cartão</span></label>
     <label class="check"><input type="checkbox" data-q="setBeep"><span>🔔 Bip</span></label>
     <label class="check"><input type="checkbox" data-q="setVibrate"><span>📳 Vibrar</span></label>
@@ -1154,6 +1204,7 @@
 <script src="js/rascunho.js"></script>
 <script src="js/recebimento.js"></script>
 <script src="js/dividir.js"></script>
+<script src="js/lote.js"></script>
 <script src="js/promocoes.js"></script>
 <script src="js/estoque.js"></script>
 <script src="js/brindes.js"></script>

@@ -15,7 +15,7 @@ const salesWhen = (r, kind) => (kind === "day" ? "" : salesDay(r.ts) + " ") + sa
 const salesFind = id => charges.find(c => c.id === id);
 
 function salesOpen(tab) {
-  salesTab = tab === "dash" ? "dash" : "list"; $("salesModal").classList.remove("hidden"); salesRender(); $("salesClose").focus();
+  salesTab = tab === "dash" ? "dash" : tab === "conf" ? "conf" : "list"; $("salesModal").classList.remove("hidden"); salesRender(); $("salesClose").focus();
 }
 function salesClose() { svPhotoClose(); svRevoke(); $("salesModal").classList.add("hidden"); }
 
@@ -49,7 +49,7 @@ async function svPhotoShow() {
 function svPhotoOpen(c, i) { svView = { c, i: i || 0, url: "" }; $("svPhotoModal").classList.remove("hidden"); svPhotoShow(); $("svPhotoClose").focus(); }
 function svPhotoClose() { if (svView.url) { try { URL.revokeObjectURL(svView.url); } catch { /* ok */ } } svView = { c: null, i: 0, url: "" }; $("svPhotoModal").classList.add("hidden"); }
 async function svAddFiles(c, files) {
-  let added = 0, dup = 0, bad = 0, big = 0;
+  let added = 0, dup = 0, bad = 0, big = 0; const freshIds = [];
   for (const f of files) {
     if (f.size > PROOF_MAX) { big++; continue; }
     let kind = ""; try { kind = C.sniffKind(new Uint8Array(await f.slice(0, 16).arrayBuffer())); } catch { /* usa o tipo informado */ }
@@ -60,7 +60,7 @@ async function svAddFiles(c, files) {
     const id = newId();
     await proofFiles.put(id, f);
     proofs.unshift({ id, chargeId: c.id, ts: new Date().toISOString(), name: String(f.name || "foto").slice(0, 80), type: f.type || (isPdf ? "application/pdf" : "image/jpeg"), size: f.size, hash, e2e: "", amount: c.amount, level: "anexo", warns: [], client: c.client || "", desc: c.desc || "", stored: proofFiles.persistent, extra: true });
-    c.proofIds = (c.proofIds || []).concat(id).slice(-10); added++;
+    c.proofIds = (c.proofIds || []).concat(id).slice(-10); added++; freshIds.push(id);
   }
   if (added) {
     c.dirty = true; saveProofs(); saveCharges(); if (typeof renderProofs === "function") renderProofs(); if (typeof renderCharges === "function") renderCharges();
@@ -69,6 +69,7 @@ async function svAddFiles(c, files) {
   const parts = [added ? added + " foto(s) anexada(s) à venda." : "", dup ? dup + " já estava(m) anexada(s)." : "", bad ? bad + " não é imagem nem PDF." : "", big ? big + " passa(m) de 10 MB." : ""].filter(Boolean);
   toast(parts.join(" ") || "Nada para anexar.", 5000);
   salesRender(); if (svView.c === c) svPhotoShow();
+  if (typeof proofReadBg === "function") freshIds.forEach(id => proofReadBg(id));   // lê em segundo plano e só AVISA (agendado, valor, data, ID repetido)
 }
 const svAttach = c => { svAttachTo = c; $("svFile").value = ""; $("svFile").click(); };
 
@@ -125,17 +126,23 @@ function saleView(c, r) {
   const [cls, label] = SALE_PILL[r.status] || ["warn", r.status], row = (k, v) => v ? el("div", { class: "sv-row" }, el("span", { text: k }), el("b", { text: String(v) })) : null;
   const close = () => { m.remove(); document.removeEventListener("keydown", esc); }, esc = e => { if (e.key === "Escape") close(); };
   const items = Array.isArray(c.rodada) && c.rodada.length ? c.rodada.map(i => el("div", { class: "sv-row" }, el("span", { text: (Number(i.price) < 0 ? "" : i.qty + "× ") + i.label }), el("b", { text: fmtMoney(i.price * (Number(i.price) < 0 ? 1 : i.qty)) }))) : [el("div", { class: "hint", text: r.itens || c.desc || "Sem itens detalhados." })];
-  const pay = [];
-  if (c.cash) pay.push(row("Dinheiro", "recebido " + fmtMoney(c.cash.given) + " · troco " + fmtMoney(c.cash.change)));
-  if (c.card) pay.push(row("Cartão", (c.card.mode || "") + (c.card.n ? " " + c.card.n + "x" : "")));
-  if (Array.isArray(c.parts) && c.parts.length) c.parts.forEach(x => pay.push(row(String(x.method || "pix"), fmtMoney(x.amount))));
+  const pay = [], PM = { pix: "Pix", dinheiro: t("pay_m_dinheiro"), cartao: t("pay_m_cartao"), outro: t("pay_m_outro") };
+  const parts = Array.isArray(c.parts) ? c.parts : [], paidSum = Math.round(parts.reduce((a, x) => a + (Number(x.amount) || 0), 0) * 100) / 100;
+  parts.forEach(x => {   // «Pix · parte 1 de 2 · 22:26 — R$ 5,00»: deixa claro que são pagamentos, não itens
+    const m0 = x.method || "pix", sh = Number.isInteger(x.share) && c.split ? c.split.shares[x.share] : null, at = x.at ? salesHm(Date.parse(x.at)) : "";
+    const bs = m0 === "pix" ? C.bankState(c, sh ? sh.i : null) : "", extra = m0 === "dinheiro" && (sh && sh.cash || c.cash) ? " (recebido " + fmtMoney((sh && sh.cash || c.cash).given) + " · troco " + fmtMoney((sh && sh.cash || c.cash).change) + ")" : m0 === "cartao" && (sh && sh.card || c.card) ? " (" + ((sh && sh.card || c.card).mode || "") + ((sh && sh.card || c.card).n > 1 ? " " + (sh && sh.card || c.card).n + "x" : "") + ")" : "";
+    pay.push(el("div", { class: "sv-row" }, el("span", { text: (PM[m0] || m0) + (sh && c.split ? " · " + t("sp_part_of", { i: String(sh.i + 1), n: String(c.split.n) }) : "") + (at ? " · " + at : "") + extra + (bs ? "  " + (bs === "wait" ? "⏳ " + t("cf_s_wait_short") : "✔ " + t("cf_s_bank").replace(/^✔\s*/, "")) : "") }), el("b", { text: fmtMoney(x.amount) })));
+  });
+  if (!parts.length && c.received) { if (c.cash) pay.push(row("Dinheiro", "recebido " + fmtMoney(c.cash.given) + " · troco " + fmtMoney(c.cash.change))); else if (c.card) pay.push(row("Cartão", (c.card.mode || "") + (c.card.n ? " " + c.card.n + "x" : ""))); else pay.push(el("div", { class: "sv-row" }, el("span", { text: "Pix" + (C.bankState(c, null) === "wait" ? "  ⏳ " + t("cf_s_wait_short") : "") }), el("b", { text: fmtMoney(c.amount) }))); }
+  const paidTot = parts.length ? paidSum : c.received ? Number(c.amount) : 0;
   const m = el("div", { id: "saleViewModal", class: "modal", style: "z-index:95", role: "dialog", "aria-modal": "true", "aria-label": "Ver venda" },
     el("div", { class: "modal-card", style: "max-width:560px" },
       el("div", { class: "history-head", style: "flex-direction:row;flex-wrap:nowrap;justify-content:space-between;align-items:center" }, el("h2", { style: "margin:0", text: "👁 " + (r.code || "Venda") }), el("button", { type: "button", class: "small", style: "width:auto", text: "✕", "aria-label": "Fechar", onclick: close })),
       el("div", { class: "sale-top" }, el("b", { text: salesWhen(r, "") + " · " + fmtMoney(r.amount) }), pill(cls, label)),
-      row("Cliente", c.client), ...items,
+      row("Cliente", c.client), el("h4", { class: "sv-sec", text: "Itens" }), ...items,
       ...(c.obs ? [el("div", { class: "hint", text: "🧮 " + String(c.obs).replace(/\n/g, " · ") })] : []),
-      ...pay.filter(Boolean),
+      ...(pay.length ? [el("h4", { class: "sv-sec", text: "Pagamentos" })] : []), ...pay.filter(Boolean),
+      ...(pay.length ? [el("div", { class: "sv-row sv-tot" }, el("span", { text: "Total pago" }), el("b", { text: fmtMoney(paidTot) + " de " + fmtMoney(c.amount) + (Math.round(paidTot * 100) >= Math.round(c.amount * 100) ? " ✔" : "") }))] : []),
       ...(Array.isArray(c.gifts) && c.gifts.length ? c.gifts.map(x => row("🎁 Brinde", x.n + "× " + x.label)) : []),
       row("Recebida em", c.receivedAt ? salesDay(Date.parse(c.receivedAt)) + " " + salesHm(Date.parse(c.receivedAt)) : ""),
       el("div", { class: "actions" }, el("button", { type: "button", class: "primary", text: "Fechar", onclick: close }))));
@@ -180,6 +187,9 @@ function salesRender() {
   const kind = $("salesPeriod").value || "day", body = $("salesBody"), src = salesFilterList(), filtering = src !== charges;
   $("salesTabList").setAttribute("aria-selected", String(salesTab === "list")); $("salesTabDash").setAttribute("aria-selected", String(salesTab === "dash"));
   $("salesFound").textContent = "";
+  const conf = salesTab === "conf"; $("salesConf").classList.toggle("hidden", !conf); body.classList.toggle("hidden", conf); $("salesPeriod").classList.toggle("hidden", conf); $("salesSearch").closest(".field").classList.toggle("hidden", conf);
+  $("salesTabConf").setAttribute("aria-selected", String(conf)); $("salesModal").classList.toggle("conf-full", conf); $("salesModal").querySelector(".sales-card").classList.toggle("conf-full", conf);
+  if (conf) { if (typeof renderBx === "function") renderBx(); return; }
   if (salesTab === "dash") { body.replaceChildren(salesDashEl(kind, src)); return; }
   const rows = C.salesList(src, new Date(), kind).rows;
   if (filtering) $("salesFound").textContent = rows.length + " venda(s) neste período para «" + $("salesSearch").value.trim() + "».";
@@ -220,7 +230,7 @@ function salesRefundSave() {
 
 PeppeGuard.step("vendas#1", () => {
   $("salesClose").onclick = salesClose; $("salesModal").addEventListener("click", e => { if (e.target === $("salesModal")) salesClose(); });
-  $("salesTabList").onclick = () => { salesTab = "list"; salesRender(); }; $("salesTabDash").onclick = () => { salesTab = "dash"; salesRender(); };
+  $("salesTabList").onclick = () => { salesTab = "list"; salesRender(); }; $("salesTabDash").onclick = () => { salesTab = "dash"; salesRender(); }; $("salesTabConf").onclick = () => { salesTab = "conf"; salesRender(); };
   $("salesPeriod").onchange = salesRender; $("salesSearch").oninput = salesRender;
   $("svPhotoClose").onclick = svPhotoClose; $("svPhotoModal").addEventListener("click", e => { if (e.target === $("svPhotoModal")) svPhotoClose(); });
   $("svPrev").onclick = () => { svView.i--; svPhotoShow(); }; $("svNext").onclick = () => { svView.i++; svPhotoShow(); };

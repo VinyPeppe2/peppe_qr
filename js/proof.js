@@ -451,3 +451,65 @@ PeppeGuard.step("proof#1", () => {
   $("proofSearch").oninput = renderProofs;
   renderProofs();
 });
+
+
+/* ===== v7.7.0 · leitura do comprovante em segundo plano + alertas (agendado, valor, data, ID repetido) ===================
+ * Nada aqui dá baixa nem muda valor: só lê e AVISA. A leitura roda uma por vez (fila) e fica gravada em p.read. */
+let prQueue = Promise.resolve();
+async function proofReadQuick(file) {   // devolve {amount, e2e, at, scheduled, failed, refund, docType} ou null
+  let kind = ""; try { kind = C.sniffKind(new Uint8Array(await file.slice(0, 16).arrayBuffer())); } catch { /* usa o tipo informado */ }
+  const isPdf = kind ? kind === "pdf" : (/pdf/i.test(file.type) || /\.pdf$/i.test(file.name)); let rec = null, ocrFile = null, txt = "";
+  if (isPdf) {
+    try { txt = await readPdfText(file); rec = C.parseReceipt(txt); } catch { /* idem */ }
+    if (txt.replace(/\s/g, "").length < 20) { try { ocrFile = await pdfFirstPageImage(file); } catch { /* idem */ } }
+  }
+  if ((!isPdf || ocrFile) && typeof ocrScanImage === "function") {
+    try { const r = await ocrScanImage(ocrFile || file, { isCancelled: () => false }); if (r && r.merged) { rec = Object.assign(C.parseReceipt(""), r.merged); const docT = C.docType((r.texts || []).join("\n")).type; rec.docType = docT; if (docT === "boleto" || docT === "nota") rec = Object.assign(C.parseReceipt(""), { docType: docT }); } }
+    catch { /* falha de OCR = «não consegui ler» (aviso na tela), não é erro do app */ }
+  }
+  if (!rec) return null;
+  return { amount: rec.amount || 0, e2e: rec.e2e || "", at: rec.at || "", scheduled: !!rec.scheduled, failed: !!rec.failed, refund: !!rec.refund, docType: rec.docType || (txt ? C.docType(txt).type : "") };
+}
+function proofReadBg(id) {
+  if (settings.proofAutoRead === false) return Promise.resolve();
+  prQueue = prQueue.then(async () => {
+    const p = proofs.find(x => x.id === id); if (!p || p.read) return;
+    try {
+      const f = await proofFiles.get(id); if (!f) return;
+      const rd = await proofReadQuick(f);
+      p.read = Object.assign(rd || { amount: 0, e2e: "", at: "", scheduled: false, failed: false, refund: false }, { at_: new Date().toISOString() });
+      if (p.read.e2e && !p.e2e) p.e2e = p.read.e2e;
+      saveProofs();
+      const c = charges.find(x => x.id === p.chargeId), fl = c ? proofFlagList(c, p) : [];
+      if (typeof auditLog === "function" && c) auditLog("proof_read", c, (fl.length ? fl.map(x => x.code).join(",") : "ok") + (p.read.amount ? " " + fmtMoney(p.read.amount) : ""));
+      const loud = fl.filter(x => x.code !== "unread");
+      if (loud.length) { const msg = "⚠ " + t("pf_toast", { w: loud.map(proofFlagText).join(" · ") }); toast(msg, 9000); say(msg.replace(/^⚠\s*/, ""), { queue: true }); }
+      else if (!fl.length) toast(t("pf_ok", { v: p.read.amount ? fmtMoney(p.read.amount) : "" }), 4000);
+      if (typeof renderBx === "function") renderBx(); if (typeof splitRefresh === "function") splitRefresh(); if (typeof ltRender === "function" && !$("loteModal").classList.contains("hidden")) ltRender();
+    } catch (e) { PeppeGuard.log("proof:readbg", e); }
+  });
+  return prQueue;
+}
+function proofFlagList(c, p) {   // alertas desse comprovante frente à venda (ou à parte) a que ele pertence
+  if (!p || !p.read) return [];
+  const sh = Number.isInteger(p.share) && c.split ? c.split.shares[p.share] : null;
+  return C.proofFlags(p.read, { expected: sh ? sh.amount : (c.split ? 0 : (C.payRest(c) || c.amount)), saleTs: c.ts, dupE2e: !!(p.read.e2e && proofs.some(q => q.id !== p.id && q.e2e && String(q.e2e).toUpperCase() === String(p.read.e2e).toUpperCase())) });
+}
+function proofFlagText(f) {
+  return t("pf_" + f.code, { a: f.code === "amount_diff" ? fmtMoney(f.a) : f.a ? new Date(f.a).toLocaleDateString(LANGTAG[lang]) : "", b: f.b ? fmtMoney(f.b) : "" });
+}
+function rowProofs(r) {   // comprovantes de uma linha da Conferência (da parte, se for conta dividida)
+  const c = charges.find(x => x.id === r.id); if (!c) return [];
+  const l = proofs.filter(p => p.chargeId === c.id), mine = r.share !== undefined ? l.filter(p => p.share === r.share) : l;
+  return mine.length ? mine : (r.share !== undefined && !l.some(p => Number.isInteger(p.share)) ? l : []);
+}
+function rowPf(r) {   // textos dos alertas dos comprovantes da linha (vazio = sem alerta ou ainda não lido)
+  const c = charges.find(x => x.id === r.id); if (!c) return [];
+  return rowProofs(r).flatMap(p => proofFlagList(c, p)).filter((f, i, a) => a.findIndex(g => g.code === f.code && g.a === f.a) === i).map(proofFlagText);
+}
+
+function proofEye(r) {   // 👁 abre a imagem/PDF do comprovante da linha (o vendedor pode ter mandado o errado)
+  const c = charges.find(x => x.id === r.id), ps = c ? rowProofs(r) : []; if (!ps.length) return null;
+  const all = saleProofs(c);
+  return el("button", { type: "button", class: "small pf-eye", text: "👁 " + t("pf_eye") + (ps.length > 1 ? " (" + ps.length + ")" : ""), onclick: () => svPhotoOpen(c, Math.max(0, all.indexOf(ps[0]))) });
+}

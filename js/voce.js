@@ -136,12 +136,18 @@ function renderVoce() {
   $("voceBiz").textContent = (settings.biz && settings.biz.name) || "";
   voceBtns.forEach((b, bi) => {
     const card = el("button", { class: "voce-btn", type: "button", title: b.label + " · " + (b.amount ? fmtMoney(b.amount) : t("voce_free")), onclick: () => voceTap(b) },
-      el("span", { class: "voce-l", text: b.label }), el("span", { class: "voce-v", text: b.amount ? fmtMoney(b.amount) : t("voce_free") }));
+      prodThumb(b), el("span", { class: "voce-l" + (b.tc ? " tc-x" : ""), text: b.tc ? C.voceCase(b.label, b.tc) : b.label }), el("span", { class: "voce-v", text: b.amount ? fmtMoney(b.amount) : t("voce_free") }));
+    if (b.glass) card.classList.add("glass");
     const inCart = voceCart.find(x => x.key === b.id); if (voceMode === "cart" && inCart) card.append(el("span", { class: "voce-n", text: String(inCart.qty) }));
+    if (voceEdit) card.append(el("span", { class: "voce-ed", role: "button", "aria-label": t("vl_edit"), text: "✎", onclick: e => { e.stopPropagation(); voceLookOpen(b); } }));
     if (voceEdit) card.append(el("span", { class: "voce-x", role: "button", "aria-label": t("ch_del"), text: "✕", onclick: e => { e.stopPropagation(); voceBtns = voceBtns.filter(x => x !== b); saveVoce(); renderVoce(); } }));
-    if (voceEdit) {   // ◀ ▶ mudam a posição do botão (a ordem é a da grade e do carrinho)
-      const mv = (d) => e => { e.stopPropagation(); const j = bi + d; if (j < 0 || j >= voceBtns.length) return; [voceBtns[bi], voceBtns[j]] = [voceBtns[j], voceBtns[bi]]; saveVoce(); renderVoce(); };
-      card.append(el("span", { class: "voce-mv" }, el("span", { role: "button", class: "voce-mvb" + (bi === 0 ? " off" : ""), "aria-label": t("voce_mv_l"), text: "◀", onclick: mv(-1) }), el("span", { role: "button", class: "voce-mvb" + (bi === voceBtns.length - 1 ? " off" : ""), "aria-label": t("voce_mv_r"), text: "▶", onclick: mv(1) })));
+    card.dataset.vi = String(bi);
+    if (voceEdit) {   // ⠿ arrastar para mudar a posição (a ordem é a da grade e do carrinho); ← → no teclado também movem
+      const grip = el("span", { class: "voce-grip", role: "button", tabindex: "0", "aria-label": t("voce_drag"), title: t("voce_drag"), text: "⠿" });
+      grip.onclick = e => e.stopPropagation();
+      grip.onkeydown = e => { const d = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : 0; if (!d) return; e.preventDefault(); e.stopPropagation(); if (voceMoveTo(bi, bi + d)) setTimeout(() => { const g = $("voceGrid").querySelector('[data-vi="' + (bi + d) + '"] .voce-grip'); if (g) g.focus(); }, 0); };
+      grip.onpointerdown = e => voceDragStart(e, card, bi, grip);
+      card.append(grip);
     }
     grid.append(card);
   });
@@ -154,6 +160,67 @@ function renderVoce() {
   $("voceForm").classList.toggle("hidden", !voceEdit);
   $("voceEmpty").classList.toggle("hidden", voceBtns.length > 0 || voceEdit);
   voceCartRender();
+}
+function voceMoveTo(from, to) {   // tira o botão de «from» e o coloca na posição «to» (0-based); devolve se mudou
+  if (from === to || from < 0 || to < 0 || from >= voceBtns.length || to >= voceBtns.length) return false;
+  const [b] = voceBtns.splice(from, 1); voceBtns.splice(to, 0, b); saveVoce(); renderVoce(); return true;
+}
+function voceDragStart(e, card, bi, grip) {   // clicar e arrastar (mouse, dedo ou caneta); o botão sob o ponteiro é o destino
+  if (e.button > 0) return; e.preventDefault(); e.stopPropagation();
+  const x0 = e.clientX, y0 = e.clientY; let target = null;
+  try { grip.setPointerCapture(e.pointerId); } catch { /* ok */ }
+  card.classList.add("dragging");
+  const cards = () => [...$("voceGrid").querySelectorAll("[data-vi]")].filter(c => c !== card);
+  const move = ev => {
+    card.style.transform = "translate(" + (ev.clientX - x0) + "px," + (ev.clientY - y0) + "px) scale(1.04)";
+    target = null; cards().forEach(c => { const r = c.getBoundingClientRect(), hit = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom; c.classList.toggle("drop", hit); if (hit) target = Number(c.dataset.vi); });
+  };
+  const end = ev => {
+    grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", end); grip.removeEventListener("pointercancel", end);
+    try { grip.releasePointerCapture(e.pointerId); } catch { /* ok */ }
+    card.classList.remove("dragging"); card.style.transform = ""; cards().forEach(c => c.classList.remove("drop"));
+    if (ev.type !== "pointercancel" && target !== null && !voceMoveTo(bi, target)) renderVoce();
+  };
+  grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", end); grip.addEventListener("pointercancel", end);
+}
+/* ✎ Aparência do botão: nome, valor, maiúsculas/minúsculas, emoji ou imagem e fundo de vidro (tudo opcional, só visual) */
+let voceLookB = null, voceLookImg = "";
+const voceCrop = { im: null, url: "", z: 1, ox: 0, oy: 0 }, VCW = 240, VCH = 112;   // moldura do botão (≈ 2:1), sem distorcer: arraste para enquadrar, deslize para dar zoom
+async function voceCropLoad(f) {
+  try {
+    if (voceCrop.url) URL.revokeObjectURL(voceCrop.url);
+    voceCrop.url = URL.createObjectURL(f);
+    voceCrop.im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("img")); i.src = voceCrop.url; });
+    Object.assign(voceCrop, { z: 1, ox: 0, oy: 0 }); $("vlZoom").value = "1"; $("vlCropBox").classList.remove("hidden"); voceCropDraw();
+  } catch { voceCrop.im = null; toast(t("vl_img_bad")); }
+}
+function voceCropDraw() {
+  const im = voceCrop.im; if (!im) return; const cv = $("vlCrop"), g = cv.getContext("2d");
+  const base = Math.max(VCW / im.naturalWidth, VCH / im.naturalHeight), sc = base * voceCrop.z, w = im.naturalWidth * sc, h = im.naturalHeight * sc;
+  const cx = Math.min((w - VCW) / 2, Math.max(-(w - VCW) / 2, voceCrop.ox)), cy = Math.min((h - VCH) / 2, Math.max(-(h - VCH) / 2, voceCrop.oy)); voceCrop.ox = cx; voceCrop.oy = cy;
+  g.fillStyle = "#fff"; g.fillRect(0, 0, VCW, VCH); g.drawImage(im, (VCW - w) / 2 + cx, (VCH - h) / 2 + cy, w, h);
+  let out = ""; for (const q of [0.85, 0.75, 0.62, 0.5, 0.4]) { out = cv.toDataURL("image/jpeg", q); if (out.length <= 22000) break; }
+  voceLookImg = out.length <= 22000 ? out : ""; if (!voceLookImg) toast(t("vl_img_big")); voceLookPrev();
+}
+function voceLookPrev() {
+  const b = { label: $("vlLabel").value.trim() || "…", tc: ($("voceLook").querySelector("input[name=vlCase]:checked") || {}).value || "up", icon: $("vlIcon").value.trim(), img: voceLookImg, glass: $("vlGlass").checked };
+  const pv = $("vlPrev"); pv.className = "voce-btn voce-prev" + (b.glass ? " glass" : "");
+  pv.replaceChildren(...[prodThumb(b), el("span", { class: "voce-l" + (b.tc !== "up" ? " tc-x" : ""), text: b.tc !== "up" ? C.voceCase(b.label, b.tc) : b.label }), el("span", { class: "voce-v", text: $("vlAmount").value || t("voce_free") })].filter(Boolean));
+}
+function voceLookOpen(b) {
+  voceLookB = b; voceLookImg = b.img || ""; voceCrop.im = null; $("vlCropBox").classList.add("hidden");
+  $("vlLabel").value = b.label; $("vlAmount").value = b.amount ? C.moneyMask(String(Math.round(b.amount * 100))) : ""; $("vlIcon").value = b.icon || ""; $("vlGlass").checked = !!b.glass;
+  $("voceLook").querySelectorAll("input[name=vlCase]").forEach(r => { r.checked = r.value === (b.tc || "up"); });
+  voceLookPrev(); $("voceLook").classList.remove("hidden"); $("vlLabel").focus();
+}
+function voceLookClose() { $("voceLook").classList.add("hidden"); voceLookB = null; }
+function voceLookSave() {
+  const b = voceLookB; if (!b) return; const label = $("vlLabel").value.replace(/\s+/g, " ").trim(); if (!label) { toast(t("voce_need_label")); return; }
+  const tc = ($("voceLook").querySelector("input[name=vlCase]:checked") || {}).value || "up", icon = Array.from($("vlIcon").value.trim()).slice(0, 4).join("");
+  b.label = label.slice(0, 24); b.desc = label.slice(0, 60); b.amount = C.moneyParse($("vlAmount").value) || 0;
+  if (tc !== "up") b.tc = tc; else delete b.tc;
+  if (icon) b.icon = icon; else delete b.icon; if (voceLookImg) b.img = voceLookImg; else delete b.img; if ($("vlGlass").checked) b.glass = true; else delete b.glass;
+  saveVoce(); voceLookClose(); renderVoce();
 }
 function voceAdd() {
   const label = $("voceLabel").value.replace(/\s+/g, " ").trim(), amount = C.moneyParse($("voceAmount").value);
@@ -209,7 +276,7 @@ function openVoceQr(c) {
 function closeVoceQr() { $("voceModal").classList.add("hidden"); voceCur = null; }
 function voceMarkPaid() {
   const c = voceCur; if (!c || c.received) return;
-  c.received = true; c.receivedAt = new Date().toISOString(); c.dirty = true; saveCharges(); renderCharges();
+  c.received = true; c.receivedAt = new Date().toISOString(); c.dirty = true; if (!c.split) C.bankMark(c, null); saveCharges(); renderCharges();
   if (typeof renderClosing === "function") renderClosing();
   if (typeof cloudPush === "function") cloudPush(c);
   if (typeof afterReceived === "function") afterReceived(c, "voce");
@@ -254,6 +321,16 @@ PeppeGuard.step("voce#1", () => {
   $("voceFocusExit").onclick = () => { voceFocus = false; renderVoce(); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && voceFocus && $("previewModal").classList.contains("hidden") && !document.querySelector(".modal:not(.hidden)")) { voceFocus = false; renderVoce(); } });
   $("voceModeCart").onclick = () => setMode("cart");
+  $("vlSave").onclick = voceLookSave; $("vlCancel").onclick = voceLookClose; $("vlImgClear").onclick = () => { voceLookImg = ""; voceCrop.im = null; $("vlCropBox").classList.add("hidden"); $("vlImg").value = ""; voceLookPrev(); };
+  ["vlLabel", "vlAmount", "vlIcon", "vlGlass"].forEach(id => $(id).addEventListener("input", voceLookPrev)); $("voceLook").addEventListener("change", e => { if (e.target.name === "vlCase" || e.target.id === "vlGlass") voceLookPrev(); });
+  $("vlAmount").addEventListener("input", e => { e.target.value = C.moneyMask(e.target.value); });
+  $("vlPick").onclick = () => { $("vlImg").removeAttribute("capture"); $("vlImg").click(); }; $("vlShoot").onclick = () => { $("vlImg").setAttribute("capture", "environment"); $("vlImg").click(); };
+  $("vlImg").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; await voceCropLoad(f); };
+  $("vlZoom").oninput = () => { voceCrop.z = Number($("vlZoom").value); voceCropDraw(); };
+  const cv = $("vlCrop"); let drag = null;
+  cv.onpointerdown = e => { if (!voceCrop.im) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch { /* ok */ } drag = { x: e.clientX, y: e.clientY, ox: voceCrop.ox, oy: voceCrop.oy }; };
+  cv.onpointermove = e => { if (!drag) return; const k = cv.width / cv.getBoundingClientRect().width; voceCrop.ox = drag.ox + (e.clientX - drag.x) * k; voceCrop.oy = drag.oy + (e.clientY - drag.y) * k; voceCropDraw(); };
+  cv.onpointerup = cv.onpointercancel = () => { drag = null; };
   const freeVal = () => { const a = C.moneyParse($("voceFreeAmount").value); if (!a) toast(t("pix_need_amount")); return a; };
   // «Cobrar Pix agora»: só este valor, sem mexer na conta (carrinho) que está sendo montada
   $("voceFreeGo").onclick = () => { const a = freeVal(); if (a) voceCharge(voceFreeBtn && voceFreeBtn.id !== "free" ? { desc: voceFreeBtn.label } : { desc: "" }, a); };
