@@ -152,7 +152,7 @@ function stockCloseOpen(kind) {
 function stockCloseCsv(rows) {
   const q = x => '"' + String(x).replace(/"/g, '""') + '"', head = ["item", "inicial", "entradas", "vendas", "brindes", "perdas", "contagem_ajustes", "final"];
   const csv = "\ufeff" + [head.map(q).join(";")].concat(rows.map(r => [r.label, r.ini, r.ent, r.vend, r.brin, r.perda, r.ajuste, r.fim].map(q).join(";"))).join("\r\n");
-  const a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: "fechamento-estoque-" + new Date().toISOString().slice(0, 10) + ".csv" }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  const a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: "fechamento-estoque-" + C.drawerKey(new Date()) + ".csv" }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 function stockOpen() { stockRender(); $("stockModal").classList.remove("hidden"); }
 

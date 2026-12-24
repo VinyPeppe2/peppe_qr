@@ -735,3 +735,20 @@ html.boot-solo #page-voce.hidden{display:block!important}
 .dw-mv{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:4px 0}.dw-mv span{flex:1;min-width:0;overflow-wrap:anywhere}
 .mg-t{width:100%;border-collapse:collapse;margin:6px 0;font-size:14px}.mg-t th,.mg-t td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line,#d5d9e0)}.mg-t th{font-size:12px;opacity:.75}.mg-box{border:1px solid var(--line,#d5d9e0);border-radius:12px;padding:6px 10px;margin:6px 0}
 .mg-src{border:1px solid var(--line,#d5d9e0);border-radius:12px;padding:8px 10px;margin:6px 0}
+
+/* v7.14.2 · tela de abertura: aparece já no 1º desenho e some (fade) quando o app termina de montar */
+#splash{position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:radial-gradient(ellipse at 50% 35%,#0fae7e 0%,#029e6f 38%,#055c52 100%);color:#fff;text-align:center;padding:24px}
+.sp-logo{position:relative;width:128px;height:128px;border-radius:30px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.28),0 0 0 1px rgba(255,255,255,.25);animation:spPulse 1.6s ease-in-out infinite}
+.sp-logo img{display:block;width:100%;height:100%}
+.sp-logo::after{content:"";position:absolute;left:0;right:0;height:14px;top:-14px;background:linear-gradient(180deg,transparent,rgba(190,255,235,.85),transparent);animation:spScan 1.6s ease-in-out infinite}
+@keyframes spPulse{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.07);filter:brightness(1.12)}}
+@keyframes spScan{0%{top:-14px}100%{top:128px}}
+.sp-t{position:relative;margin:0;min-height:3.4em;font:600 1.05rem/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-shadow:0 1px 6px rgba(0,0,0,.25)}
+#splash .sp{display:none}
+html:not([data-sl="en"]):not([data-sl="es"]) #splash .sp.pt.a,html[data-sl="en"] #splash .sp.en.a,html[data-sl="es"] #splash .sp.es.a{display:block;animation:spA .3s 4s forwards}
+html:not([data-sl="en"]):not([data-sl="es"]) #splash .sp.pt.b,html[data-sl="en"] #splash .sp.en.b,html[data-sl="es"] #splash .sp.es.b{display:block;position:absolute;left:0;right:0;top:0;opacity:0;animation:spB .3s 4s forwards}
+@keyframes spA{to{opacity:0}}
+@keyframes spB{to{opacity:1}}
+html.app-ready #splash{animation:spOut .28s forwards;pointer-events:none}
+@keyframes spOut{from{opacity:1}to{opacity:0;visibility:hidden}}
+@media (prefers-reduced-motion:reduce){.sp-logo,.sp-logo::after{animation:none}}

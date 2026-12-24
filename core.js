@@ -368,7 +368,7 @@
     let level = "info";
     const reasons = [];
     const add = (lv, key, params) => { reasons.push({ key, params: params || {}, level: lv }); if (RANK[lv] > RANK[level]) level = lv; };
-    const today = (now instanceof Date ? now : new Date()).toISOString().slice(0, 10);
+    const today = drawerKey(now instanceof Date ? now : new Date());
     const d = info.data || {};
     switch (info.kind) {
       case "pix":
@@ -463,7 +463,7 @@
 
   function batchSummary(batch, now) {
     const rows = batchRows(batch, now);
-    const today = (now instanceof Date ? now : new Date()).toISOString().slice(0, 10);
+    const today = drawerKey(now instanceof Date ? now : new Date());
     const r = { distinct: rows.length, reads: 0, alerts: 0, bad: 0, dups: 0, payTotal: 0, payCount: 0, units: 0, nextDue: null, overdue: 0 };
     rows.forEach(row => {
       const { item, info, a } = row, d = info.data;

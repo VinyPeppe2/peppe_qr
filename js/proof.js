@@ -437,7 +437,7 @@ PeppeGuard.step("proof#1", () => {
     try { const txt = await readPdfText(sess.file, list); if (ps !== sess) return; const rec = C.parseReceipt(txt); sess.docType = C.docType(txt).type; if (!sess.edited) { sess.rec = rec.amount || rec.e2e ? rec : null; $("prAmt").value = rec.amount > 0 ? C.moneyMask(String(Math.round(rec.amount * 100))) : ""; $("prE2e").value = rec.e2e || ""; } proofRefreshRead(); toast(t("pr_pages_done", { p: list.join(", ") })); } catch (e) { PeppeGuard.log("proof:pages", e); }
   };
   const expRows = () => proofs.filter(p => { const q = C.normTxt($("proofSearch").value); return !q || C.normTxt([p.client, p.desc, p.name, p.e2e, fmtMoney(p.amount)].join(" ")).includes(q); });
-  const stamp = () => new Date().toISOString().slice(0, 10);
+  const stamp = () => C.drawerKey(new Date());
   const expo = (fn, body, mime) => { if (!proofs.length) { toast(t("pr_empty")); return; } downloadBlob(new Blob([body], { type: mime }), "comprovantes-" + stamp() + "." + fn); };
   $("proofExpHtml").onclick = () => expo("html", C.proofsToHtml(expRows(), { title: "Comprovantes — " + (typeof pixProfile !== "undefined" && pixProfile && pixProfile.name ? pixProfile.name : "Leitor QR Peppe"), sub: t("pr_exp_sub", { d: fmtDateTime(Date.now()) }), fmtDate: fmtDateTime }), "text/html;charset=utf-8");
   $("proofExpCsv").onclick = () => expo("csv", C.proofsToCsv(expRows(), fmtDateTime), "text/csv;charset=utf-8");

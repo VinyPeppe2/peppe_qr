@@ -183,15 +183,27 @@ function mgExport(share) {
   if (share && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: t("mg_title") }).catch(() => {}); return; }
   downloadBlob(file, file.name); toast(t("mg_exported", { n: file.name }), 5000);
 }
+let mgReport = [];   // resultado arquivo a arquivo da última importação (com o motivo de cada um)
 async function mgImport(files) {
-  let nw = 0, up = 0, old = 0, bad = 0;
+  let nw = 0, up = 0, old = 0, bad = 0; mgReport = [];
+  const when = iso => { try { return new Date(iso).toLocaleString(LANGTAG[lang]); } catch { return iso; } };
   for (const f of files) {
-    const r = C.closingPackParse(await f.text()); if (!r.ok) { bad++; continue; }
-    const s = C.closingStore(mgPacks, r.pack, 40); mgPacks = s.list; if (s.status === "novo") nw++; else if (s.status === "atualizado") up++; else old++;
-    mgDay = r.pack.day;
+    const name = String((f && f.name) || "arquivo").slice(0, 60);
+    let txt = ""; try { txt = await f.text(); } catch { mgReport.push({ name, ok: false, msg: t("mg_rep_read") }); bad++; continue; }
+    const r = C.closingPackParse(txt); if (!r.ok) { bad++; mgReport.push({ name, ok: false, msg: t("mg_rep_" + (r.error === "size" ? "size" : r.error === "json" ? "json" : "format")) }); continue; }
+    const prev = mgPacks.find(p => p.device === r.pack.device && p.day === r.pack.day);
+    const s = C.closingStore(mgPacks, r.pack, 40); mgPacks = s.list; mgDay = r.pack.day;
+    const who = r.pack.label + " · " + r.pack.day;
+    if (s.status === "novo") { nw++; mgReport.push({ name, ok: true, msg: t("mg_rep_new", { w: who }) }); }
+    else if (s.status === "atualizado") { up++; mgReport.push({ name, ok: true, msg: t("mg_rep_upd", { w: who, a: when(prev && prev.exportedAt), b: when(r.pack.exportedAt) }) }); }
+    else { old++; mgReport.push({ name, ok: false, warn: true, msg: t("mg_rep_old", { w: who, a: when(r.pack.exportedAt), b: when(prev && prev.exportedAt) }) }); }
   }
-  saveMerge(); if (typeof auditLog === "function") auditLog("merge_import", null, (nw + " novo(s), " + up + " atualizado(s), " + bad + " inválido(s)").slice(0, 200));
+  saveMerge(); if (typeof auditLog === "function") auditLog("merge_import", null, (nw + " novo(s), " + up + " atualizado(s), " + old + " antigo(s), " + bad + " inválido(s)").slice(0, 200));
   toast(t("mg_imported", { n: String(nw), u: String(up), o: String(old), b: String(bad) }), 8000); mgView = ""; mgRender();
+}
+function mgReportBox() {
+  if (!mgReport.length) return null;
+  return el("div", { class: "mg-box", id: "mgReport" }, el("b", { text: t("mg_rep_title") }), ...mgReport.map(r => el("p", { class: "hint", text: (r.ok ? "✅ " : r.warn ? "⏭️ " : "❌ ") + r.name + " — " + r.msg })), el("button", { type: "button", class: "small", text: t("mg_rep_close"), onclick: () => { mgReport = []; mgRender(); } }));
 }
 const mgM = fmtMoney;
 function mgTable(rows, head) { const tb = el("table", { class: "mg-t" }, el("tr", null, ...head.map(h => el("th", { text: h })))); rows.forEach(r => tb.append(el("tr", null, ...r.map(c => el("td", { text: c }))))); return tb; }
@@ -207,7 +219,7 @@ function mgRender() {
   if (!$("mgModal")) return; if (!mgDay) mgDay = dwToday(); $("mgDay").value = mgDay; $("mgLabel").value = settings.mergeLabel || "";
   const own = $("mgIncOwn").checked ? [mgOwn(mgDay)] : [], day = mgPacks.filter(p => p.day === mgDay), all = day.concat(own), days = [...new Set(mgPacks.map(p => p.day))].sort().reverse();
   $("mgDays").replaceChildren(...days.map(d => el("button", { type: "button", class: "small" + (d === mgDay ? " primary" : ""), text: d.slice(8, 10) + "/" + d.slice(5, 7), onclick: () => { mgDay = d; mgView = ""; mgRender(); } })));
-  const out = $("mgOut"); out.replaceChildren();
+  const out = $("mgOut"); out.replaceChildren(); { const rb = mgReportBox(); if (rb && !mgView) out.append(rb); }
   if (mgView) {   // detalhe de uma barraca
     const p = mgView === "own" ? mgOwn(mgDay) : mgPacks.find(x => x.device + "|" + x.day === mgView); if (!p) { mgView = ""; mgRender(); return; }
     out.append(el("button", { type: "button", class: "small", text: "← " + t("mg_back"), onclick: () => { mgView = ""; mgRender(); } }), el("h3", { text: p.label + " · " + p.day }), el("p", { class: "hint", text: t("mg_exported_at", { a: new Date(p.exportedAt).toLocaleString(LANGTAG[lang]) }) }), mgSummaryBox(p));

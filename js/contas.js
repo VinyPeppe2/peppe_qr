@@ -54,7 +54,7 @@ function ctSyncCobrancas() {
     const ref = "charge:" + c.id, nome = String(c.client || "").trim(); let conta = ctLoad().find(x => x.ref === ref);
     if (!conta && !c.received) { const r = ctCriaConta({ tipo: "receber", desc: (nome ? nome + " · " : "") + (c.desc || "Cobrança Pix"), valor: c.amount, venc: c.due, cat: "Vendas a prazo", fornNome: nome, ref }); if (r.item) conta = r.item; }
     else if (conta && !c.received && !conta.pagos[conta.venc] && (conta.valor !== c.amount || conta.venc !== c.due)) { conta = Object.assign({}, conta, { valor: c.amount, venc: c.due }); ctDo("conta_set", { conta }); }   // a cobrança foi editada
-    if (conta && c.received && !conta.pagos[conta.venc]) ctDo("conta_pago", { id: conta.id, venc: conta.venc, pago: M.dataOk(String(c.receivedAt || "").slice(0, 10)) ? String(c.receivedAt).slice(0, 10) : hoje });
+    if (conta && c.received && !conta.pagos[conta.venc]) ctDo("conta_pago", { id: conta.id, venc: conta.venc, pago: (c.receivedAt && M.dataOk(M.diaDe(c.receivedAt))) ? M.diaDe(c.receivedAt) : hoje });
   }
   for (const id of [...vistas]) if (!atuais.has(id)) { const conta = ctLoad().find(x => x.ref === "charge:" + id); if (conta) ctDo("conta_del", { id: conta.id }); vistas.delete(id); }   // a cobrança foi apagada
   jset("peppe-cobr-vistas", [...vistas].slice(-500));

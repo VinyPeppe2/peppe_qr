@@ -65,7 +65,7 @@ $("bkExport").onclick = () => {
   try { Object.keys(localStorage).forEach(k => { entries[k] = localStorage.getItem(k); }); } catch {}
   const b = C.backupBuild(entries, APP_VERSION);
   if (!Object.keys(b.data).length) { toast(t("bk_empty")); return; }
-  downloadBlob(new Blob([JSON.stringify(b)], { type: "application/json" }), "peppe-backup-" + new Date().toISOString().slice(0, 10) + ".json");
+  downloadBlob(new Blob([JSON.stringify(b)], { type: "application/json" }), "peppe-backup-" + C.drawerKey(new Date()) + ".json");
   settings.lastBackup = new Date().toISOString(); settings.bkSnooze = ""; saveSettings(); if (typeof bkRemindCheck === "function") bkRemindCheck();
   toast(t("bk_done", { n: Object.keys(b.data).length }));
 };
@@ -215,3 +215,6 @@ PeppeGuard.step("main#demo", () => {
   $("demoOn").onclick = () => { try { localStorage.setItem("peppedemo", "1"); } catch { return; } location.reload(); };
   $("demoOff").onclick = () => { if (typeof demoOff === "function") demoOff(); };
 });
+
+/* Fim da montagem: tira a tela de abertura (fade de 0,28 s e depois sai do DOM). */
+PeppeGuard.step("main#splash", () => { const sp = document.getElementById("splash"), h = document.documentElement; if (!sp) return; h.classList.add("app-ready"); setTimeout(() => sp.remove(), 600); /* o fade roda por CSS; remover do DOM garante que nunca fique preso */ });

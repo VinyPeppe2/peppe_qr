@@ -48,13 +48,14 @@
     }
     return out;
   }
+  const diaDe = ts => { const s = String(ts || ""); if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; const d = new Date(s); return isNaN(d) ? s.slice(0, 10) : hojeISO(d); };   // dia LOCAL (23h em Brasília não vira o dia seguinte)
   const agenda = (itens, de, ate) => itens.flatMap(it => ocorrencias(it, de, ate)).sort((a, b) => a.venc.localeCompare(b.venc) || a.tipo.localeCompare(b.tipo) || a.desc.localeCompare(b.desc));
   const atrasadas = (itens, hoje) => agenda(itens, "0000-01-01", somaDias(hoje, -1)).filter(o => !o.pago);
 
   /* Estimativa de vendas por dia do mês (faixas 1–4, 5–10, 11–20, 21–31), só com o que realmente entrou. Pede 14+ dias de histórico. */
   const FAIXAS = [[1, 4], [5, 10], [11, 20], [21, 31]], faixaDe = d => FAIXAS.findIndex(f => d >= f[0] && d <= f[1]);
   function estimaVendas(vendas, hoje) {
-    const v = (vendas || []).filter(x => x && Number(x.total) > 0 && dataOk(String(x.ts).slice(0, 10))).map(x => ({ dia: String(x.ts).slice(0, 10), total: Number(x.total) })).filter(x => x.dia < hoje);   // hoje ainda está incompleto: não entra
+    const v = (vendas || []).filter(x => x && Number(x.total) > 0 && dataOk(diaDe(x.ts))).map(x => ({ dia: diaDe(x.ts), total: Number(x.total) })).filter(x => x.dia < hoje);   // hoje ainda está incompleto: não entra
     if (!v.length) return { ok: false, motivo: "Ainda não há vendas registradas." };
     const ini = v.reduce((m, x) => x.dia < m ? x.dia : m, v[0].dia), span = difDias(ini, hoje);
     if (span < 14) return { ok: false, motivo: "Só há " + Math.max(span, 1) + " dia(s) de histórico; preciso de pelo menos 14." };
@@ -94,6 +95,6 @@
     return out;
   }
 
-  const api = { TIPOS, REPS, CATS, MAX_ITENS, dataOk, hojeISO, somaDias, somaMeses, difDias, limpa, novo, ocorrencias, agenda, atrasadas, estimaVendas, fluxo, planoB };
+  const api = { TIPOS, REPS, CATS, MAX_ITENS, dataOk, hojeISO, diaDe, somaDias, somaMeses, difDias, limpa, novo, ocorrencias, agenda, atrasadas, estimaVendas, fluxo, planoB };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PeppeContasMotor = api;
 })(typeof window !== "undefined" ? window : globalThis);
