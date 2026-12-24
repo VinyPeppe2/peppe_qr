@@ -75,9 +75,6 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 <title>Leitor QR - Peppe</title>
-<script src="vendor/html5-qrcode.min.js"></script>
-<script src="vendor/qrcode.min.js"></script>
-<script src="vendor/JsBarcode.all.min.js"></script>
 <style id="lite-css">
 .voce-seg,#syncBar,#admPanel,#admMenu,#admMenuBtn,#florFab,#florPanel,#syncGate,[data-lite="off"],#selftestBox{display:none!important}
 [data-lite="only"]{display:block!important}
@@ -90,7 +87,7 @@
 
 <header class="top">
   <div class="brand">
-    <div class="logo" aria-hidden="true">⌗</div>
+    <div class="logo" aria-hidden="true"><img src="icons/icon-192.png" width="46" height="46" alt=""></div>
     <div><h1>Leitor QR - Peppe</h1><p class="sub" data-i18n="tagline"></p></div>
   </div>
   <div class="top-actions">
@@ -1248,6 +1245,10 @@
 </div>
 <div id="toast" class="toast" role="status"></div>
 
+<!-- bibliotecas (antes ficavam no <head> e seguravam o 1º desenho: agora a tela de abertura aparece antes); continuam antes de todos os módulos -->
+<script src="vendor/html5-qrcode.min.js"></script>
+<script src="vendor/qrcode.min.js"></script>
+<script src="vendor/JsBarcode.all.min.js"></script>
 <script src="js/guard.js"></script>
 <script src="js/awake.js"></script>
 <script src="js/contas-motor.js"></script>

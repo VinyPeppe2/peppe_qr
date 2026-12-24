@@ -732,6 +732,7 @@
     try {
       if (typeof text !== "string" || text.length > PACK_MAX) return { ok: false, error: "size" };
       const o = JSON.parse(text);
+      if (o && o.app === "leitor-qr-peppe" && o.kind !== "fechamento") return { ok: false, error: o.data && typeof o.data === "object" ? "backup" : "other" };
       if (!o || o.app !== "leitor-qr-peppe" || o.kind !== "fechamento" || o.v !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(String(o.day || "")) || !Number.isFinite(Date.parse(o.exportedAt))) return { ok: false, error: "format" };
       return { ok: true, pack: Object.assign({ app: o.app, kind: o.kind, v: 1, id: pstr(o.id, 40) || "f?", device: pstr(o.device, 40) || "?", label: pstr(o.label, 40) || "Barraca", day: o.day, exportedAt: new Date(o.exportedAt).toISOString() }, packCleanData(o)) };
     } catch { return { ok: false, error: "json" }; }

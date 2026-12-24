@@ -190,7 +190,7 @@ async function mgImport(files) {
   for (const f of files) {
     const name = String((f && f.name) || "arquivo").slice(0, 60);
     let txt = ""; try { txt = await f.text(); } catch { mgReport.push({ name, ok: false, msg: t("mg_rep_read") }); bad++; continue; }
-    const r = C.closingPackParse(txt); if (!r.ok) { bad++; mgReport.push({ name, ok: false, msg: t("mg_rep_" + (r.error === "size" ? "size" : r.error === "json" ? "json" : "format")) }); continue; }
+    const r = C.closingPackParse(txt); if (!r.ok) { bad++; mgReport.push({ name, ok: false, msg: t("mg_rep_" + (["size", "json", "backup", "other"].includes(r.error) ? r.error : "format")) }); continue; }
     const prev = mgPacks.find(p => p.device === r.pack.device && p.day === r.pack.day);
     const s = C.closingStore(mgPacks, r.pack, 40); mgPacks = s.list; mgDay = r.pack.day;
     const who = r.pack.label + " · " + r.pack.day;

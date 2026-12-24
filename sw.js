@@ -2,7 +2,7 @@
  * - Tudo do app: cache primeiro (abre na hora, mesmo com internet ruim). Cada versão nova baixa os arquivos em segundo plano (revalidando na rede)
  *   e a página mostra «Atualizar». Bibliotecas (vendor/) ficam num cache próprio que não é refeito a cada versão.
  */
-const CACHE = "leitor-qr-peppe-v7-14-2", LIBS_CACHE = "peppe-libs-1";
+const CACHE = "leitor-qr-peppe-v7-14-3", LIBS_CACHE = "peppe-libs-1";
 const FILES = [
   "./", "./index.html", "./style.css", "./core.js", "./report.js", "./i18n.js",
   "./js/boot.js", "./js/voceclientes.js", "./js/rascunho.js", "./js/recebimento.js", "./js/dividir.js", "./js/lote.js", "./js/etiquetas.js", "./js/avancado.js", "./js/promocoes.js", "./js/estoque.js", "./js/brindes.js", "./js/lembrete.js", "./js/chavepix.js", "./js/guard.js", "./js/awake.js", "./js/base.js", "./js/result.js", "./js/camera.js", "./js/library.js", "./js/generate.js", "./js/preview.js", "./js/pix.js", "./pagar.html", "./js/pagar.js", "./js/clients.js", "./js/demo.js", "./js/recurring.js", "./js/voce.js", "./js/vendas.js", "./js/loja.js", "./js/sync.js", "./js/dialog.js", "./js/admin.js", "./js/flor.js", "./js/cerebro-flor.js", "./js/cerebro.js", "./js/conversa-motor.js", "./js/conversa.js", "./js/contas-motor.js", "./js/contas.js", "./js/dre.js", "./js/selftest.js", "./js/pc.js", "./js/nfe.js", "./js/ocr.js", "./js/proof.js", "./js/audit.js", "./js/statement.js", "./js/cloud.js", "./js/settings.js", "./js/batch.js", "./js/pdf.js", "./js/caixa.js", "./js/ocrtool.js", "./js/diag.js", "./js/main.js",
