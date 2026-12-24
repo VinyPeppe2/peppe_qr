@@ -254,7 +254,7 @@ function voceCharge(b, amount) {
   if (b.obs && b.obs.length) { made.obs = b.obs.join("\n").slice(0, 400); made.obsWa = b.obsWa === true; made.dirty = true; }
   saveCharges();
   voceCur = made; $("voceFreeBox").classList.add("hidden");
-  openVoceQr(made);
+  openVoceQr(made); voceTimerStart(made);
   if (voceWaDigits && C.waPhone(voceWaDigits)) {   // «＋ Opções»: o cliente não está nos contatos → abre a mensagem já para o número digitado
     const num = voceWaDigits, nm = voceWaName; voceWaRemember(num); voceWaPick("", ""); voceWaRecentRender();
     try { showWaPreview(Object.assign(waPreviewOpts(made), { phone: num })); } catch (e) { PeppeGuard.log("voce:wa", e); }
@@ -272,6 +272,57 @@ function openVoceQr(c) {
   $("voceQrPaid").textContent = c.received ? t("voce_paid_done") : t("voce_mark_paid");
   $("voceQrPaid").disabled = !!c.received; $("voceQrNote").textContent = ((typeof DEMO !== "undefined" && DEMO) ? t("demo_qr") + " " : "") + (c.received ? "" : t("voce_manual_note"));
   $("voceModal").classList.remove("hidden"); $("voceQrClose").focus();
+}
+/* ⏱ Prazo do QR (só no app): passou o tempo sem «Marcar como pago», pergunta se o cliente pagou, mantém mais um prazo ou cancela a venda (o estoque volta).
+   O Pix do banco NÃO é cancelado: o QR é estático e continua válido lá. Fica só em memória (recarregar a página zera os prazos). */
+const voceTimers = new Map(), voceTimeQ = []; let voceTimeIv = 0, voceTimeCur = null;
+const voceTimerOn = () => settings.qrTimer !== false, voceTimerMs = () => Math.max(1, Math.min(60, Number(settings.qrTimerMin) || 5)) * 60000;
+function voceTimerStart(c) {
+  if (!voceTimerOn() || !c || c.received || c.cancelled) return;
+  voceTimerSet(c, Date.now() + voceTimerMs()); voceTimerShow();
+}
+function voceTimerSet(c, end) {   // o fim do prazo fica NA venda (c.qrEnd): recarregar a página ou cair a internet não perde o prazo
+  voceTimers.set(c.id, { end }); c.qrEnd = new Date(end).toISOString(); saveCharges();
+  if (!voceTimeIv) voceTimeIv = setInterval(() => voceTimerCheck(), 1000);
+}
+function voceTimerEnd(c) { voceTimers.delete(c.id); if (c.qrEnd) { delete c.qrEnd; saveCharges(); } }
+function voceTimerResume() {   // ao abrir o app: retoma prazos de vendas ainda abertas (até 12 h); os vencidos perguntam na hora
+  const lim = Date.now() - 12 * 3600000;
+  for (const c of charges) if (c.qrEnd && !c.received && !c.cancelled) { const end = Date.parse(c.qrEnd); if (Number.isFinite(end) && Date.parse(c.ts) > lim) { voceTimers.set(c.id, { end }); } else delete c.qrEnd; }
+  if (voceTimers.size && !voceTimeIv) voceTimeIv = setInterval(() => voceTimerCheck(), 1000);
+  voceTimerCheck();
+}
+function voceTimerShow() {   // contagem dentro do QR aberto
+  const box = $("voceQrTimer"); if (!box) return; const tm = voceCur && voceTimers.get(voceCur.id);
+  if (!tm || voceCur.received) { box.textContent = ""; return; }
+  const left = Math.max(0, Math.ceil((tm.end - Date.now()) / 1000)); box.textContent = t("qt_left", { m: String(Math.floor(left / 60)), s: String(left % 60).padStart(2, "0") });
+}
+function voceTimerCheck(now) {
+  now = now || Date.now();
+  for (const [id, tm] of voceTimers) {
+    const c = charges.find(x => x.id === id);
+    if (!c || c.received || c.cancelled) { voceTimers.delete(id); if (c && c.qrEnd) { delete c.qrEnd; saveCharges(); } continue; }
+    if (tm.end <= now && !voceTimeQ.includes(id) && (!voceTimeCur || voceTimeCur.id !== id)) voceTimeQ.push(id);
+  }
+  if (!voceTimers.size && voceTimeIv) { clearInterval(voceTimeIv); voceTimeIv = 0; }
+  voceTimerShow(); if (!voceTimeCur && voceTimeQ.length) voceTimeNext();
+}
+function voceTimeNext() {
+  const id = voceTimeQ.shift(), c = charges.find(x => x.id === id); if (!c || c.received || c.cancelled) { voceTimers.delete(id); if (voceTimeQ.length) voceTimeNext(); return; }
+  voceTimeCur = c; $("vtMsg").textContent = t("qt_msg", { v: fmtMoney(c.amount), c: c.code || "", m: String(Math.round(voceTimerMs() / 60000)) });
+  $("voceTime").classList.remove("hidden"); $("vtKeep").focus();
+  try { say(t("qt_say"), { queue: true }); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch { /* ok */ }
+}
+function voceTimeDone(act) {
+  const c = voceTimeCur; $("voceTime").classList.add("hidden"); voceTimeCur = null; if (!c) return;
+  if (act === "keep") { voceTimerSet(c, Date.now() + voceTimerMs()); if (typeof auditLog === "function") auditLog("qr_keep", c, fmtMoney(c.amount)); }
+  else if (act === "paid") { voceTimerEnd(c); const prev = voceCur; voceCur = c; voceMarkPaid(); voceCur = prev && prev !== c ? prev : voceCur; }
+  else if (act === "cancel") {
+    voceTimerEnd(c); c.cancelled = { at: new Date().toISOString(), reason: "Prazo do QR esgotado" }; c.dirty = true; saveCharges();
+    if (typeof auditLog === "function") auditLog("qr_timeout", c, fmtMoney(c.amount)); toast(t("qt_cancelled"), 6000);
+    if (voceCur && voceCur.id === c.id) closeVoceQr(); renderCharges(); if (typeof renderClosing === "function") renderClosing(); if (typeof renderVoce === "function") renderVoce();
+  }
+  voceTimerShow(); if (voceTimeQ.length) setTimeout(voceTimeNext, 200);
 }
 function closeVoceQr() { $("voceModal").classList.add("hidden"); voceCur = null; }
 function voceMarkPaid() {
@@ -321,6 +372,10 @@ PeppeGuard.step("voce#1", () => {
   $("voceFocusExit").onclick = () => { voceFocus = false; renderVoce(); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && voceFocus && $("previewModal").classList.contains("hidden") && !document.querySelector(".modal:not(.hidden)")) { voceFocus = false; renderVoce(); } });
   $("voceModeCart").onclick = () => setMode("cart");
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) voceTimerCheck(); }); window.addEventListener("online", () => voceTimerCheck()); setTimeout(voceTimerResume, 800);
+  $("vtKeep").onclick = () => voceTimeDone("keep"); $("vtPaid").onclick = () => voceTimeDone("paid"); $("vtCancel").onclick = () => voceTimeDone("cancel");
+  $("setQrTimer").checked = settings.qrTimer !== false; $("setQrTimer").onchange = e => { settings.qrTimer = e.target.checked; saveSettings(); };
+  $("setQrMin").value = String([3, 5, 10, 15].includes(Number(settings.qrTimerMin)) ? settings.qrTimerMin : 5); $("setQrMin").onchange = e => { settings.qrTimerMin = Number(e.target.value) || 5; saveSettings(); };
   $("vlSave").onclick = voceLookSave; $("vlCancel").onclick = voceLookClose; $("vlImgClear").onclick = () => { voceLookImg = ""; voceCrop.im = null; $("vlCropBox").classList.add("hidden"); $("vlImg").value = ""; voceLookPrev(); };
   ["vlLabel", "vlAmount", "vlIcon", "vlGlass"].forEach(id => $(id).addEventListener("input", voceLookPrev)); $("voceLook").addEventListener("change", e => { if (e.target.name === "vlCase" || e.target.id === "vlGlass") voceLookPrev(); });
   $("vlAmount").addEventListener("input", e => { e.target.value = C.moneyMask(e.target.value); });

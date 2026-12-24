@@ -70,6 +70,7 @@
 <script>try{if(localStorage.getItem("peppe-theme")!=="dark")document.documentElement.classList.add("light")}catch(e){document.documentElement.classList.add("light")}</script>
 <meta name="description" content="Leitor QR - Peppe: leia e gere QR Codes, códigos de barras, boletos e Pix. Com voz que guia a leitura.">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
@@ -222,6 +223,7 @@
       <div id="editBox" class="hidden"><textarea id="editText" data-i18n-label="edit_label" rows="4"></textarea><div class="actions"><button class="primary" id="editApply" data-i18n="edit_apply"></button><button id="editCancel" data-i18n="edit_cancel"></button></div></div>
       <div id="infoBox"></div>
       <div id="productInfo"></div>
+<div id="storeHit"></div>
       <div class="actions">
         <button class="primary" id="copyBtn" data-i18n="copy"></button>
         <button id="saveCodeBtn"></button>
@@ -320,6 +322,7 @@
     <p class="hint" data-i18n="lj_p_photo_hint"></p>
     <label class="check"><input type="checkbox" id="ljQuick"><span data-i18n="lj_p_quick"></span></label>
     <button id="ljAdd" class="primary" type="button" data-i18n="lj_p_add"></button>
+    <button id="lbOpenBtn" class="small" type="button" data-i18n="lb_open"></button>
     <div id="lojaGroupPause" class="loja-row" style="flex-wrap:wrap"></div>
     <div id="lojaProdList" class="loja-list"></div>
   </div>
@@ -709,6 +712,8 @@
       <label class="check"><input type="checkbox" id="setPayCard"><span data-i18n="rc_set_card"></span></label>
       <label class="check"><input type="checkbox" id="setSplitName"><span data-i18n="sp_set_name"></span></label>
       <label class="check"><input type="checkbox" id="setSplitProof"><span data-i18n="sp_set_proof"></span></label>
+      <label class="check"><input type="checkbox" id="setQrTimer"><span data-i18n="qt_set"></span></label>
+      <label class="vl-f"><span data-i18n="qt_min"></span><select id="setQrMin"><option value="3">3</option><option value="5">5</option><option value="10">10</option><option value="15">15</option></select></label>
       <label class="check"><input type="checkbox" id="setProofRead"><span data-i18n="pf_set"></span></label>
       <label class="check"><input type="checkbox" id="setCashGuide"><span data-i18n="rc_guide"></span></label>
       <label class="check"><input type="checkbox" id="setCardPhoto"><span data-i18n="rc_set_photo"></span></label>
@@ -801,6 +806,7 @@
       <p class="hint" data-i18n="set_backup_desc"></p>
       <label class="field"><span data-i18n="bkr_set"></span><select id="setBkRemind"><option value="0" data-i18n="bkr_o0"></option><option value="1" data-i18n="bkr_o1"></option><option value="3" data-i18n="bkr_o3"></option><option value="7" data-i18n="bkr_o7"></option></select></label>
       <p class="hint" id="bkLast"></p>
+      <div class="row"><button id="advOpen" class="small" type="button" data-i18n="adv_open"></button></div>
       <div class="row"><button id="bkExport" class="small primary" type="button" data-i18n="bk_export"></button><button id="bkImport" class="small" type="button" data-i18n="bk_import"></button></div>
       <input id="bkFile" type="file" accept="application/json,.json" class="hidden">
     </div>
@@ -1053,6 +1059,85 @@
     <div class="actions"><button id="vlSave" class="primary" type="button" data-i18n="vl_save"></button><button id="vlCancel" type="button" data-i18n="cancel"></button></div>
   </div>
 </div>
+<div id="voceTime" class="modal hidden" style="z-index:95" role="alertdialog" aria-modal="true" aria-labelledby="vtT">
+  <div class="modal-card"><h2 id="vtT" style="margin:0" data-i18n="qt_title"></h2><p id="vtMsg"></p>
+    <div class="actions"><button id="vtPaid" class="primary" type="button" data-i18n="qt_paid"></button><button id="vtKeep" type="button" data-i18n="qt_keep"></button><button id="vtCancel" type="button" data-i18n="qt_cancel"></button></div>
+    <p class="hint" data-i18n="qt_hint"></p>
+  </div>
+</div>
+<div id="lbModal" class="modal hidden" style="z-index:88" role="dialog" aria-modal="true" aria-labelledby="lbT">
+  <div class="modal-card" style="max-width:760px;max-height:94vh;overflow:auto">
+    <div class="history-head"><h2 id="lbT" style="margin:0" data-i18n="lb_title"></h2><button id="lbClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
+    <p class="hint" data-i18n="lb_hint"></p>
+    <div class="actions"><button id="lbAll" class="small" type="button" data-i18n="lb_all"></button><button id="lbNone" class="small" type="button" data-i18n="lb_nonebtn"></button></div>
+    <div id="lbList" class="loja-list" style="max-height:30vh;overflow:auto"></div>
+    <div class="field-row">
+      <div class="field"><label for="lbCopies" data-i18n="lb_copies"></label><input id="lbCopies" type="number" min="1" max="24" value="1"></div>
+      <div class="field"><label for="lbLayout" data-i18n="lb_layout"></label><select id="lbLayout"><option value="big" data-i18n="lb_l_big"></option><option value="mid" selected data-i18n="lb_l_mid"></option><option value="small" data-i18n="lb_l_small"></option></select></div>
+    </div>
+    <label class="check"><input type="checkbox" id="lbPrice"><span data-i18n="lb_price"></span></label>
+    <p id="lbInfo" class="hint"></p>
+    <div class="actions"><button id="lbGo" class="primary" type="button" data-i18n="lb_go"></button><button id="lbPrint" type="button" data-i18n="lb_print" disabled></button><button id="lbDl" type="button" data-i18n="lb_dl" disabled></button></div>
+    <div id="lbPrev" class="hidden"><iframe id="lbFrame" title="Etiquetas" style="width:100%;height:60vh;border:1px solid var(--line,#d5d9e0);border-radius:12px;background:#fff"></iframe></div>
+  </div>
+</div>
+<div id="advModal" class="modal hidden" style="z-index:87" role="dialog" aria-modal="true" aria-labelledby="advT">
+  <div class="modal-card">
+    <div class="history-head"><h2 id="advT" style="margin:0" data-i18n="adv_title"></h2><button id="advClose" class="small" type="button">✕</button></div>
+    <p class="hint" data-i18n="adv_hint"></p>
+    <div class="actions" style="flex-direction:column;align-items:stretch">
+      <button id="advBackup" type="button" data-i18n="adv_backup"></button>
+      <button id="advDrawer" type="button" data-i18n="adv_drawer"></button>
+      <button id="advMerge" type="button" data-i18n="adv_merge"></button>
+    </div>
+  </div>
+</div>
+<div id="mgModal" class="modal hidden" style="z-index:88" role="dialog" aria-modal="true" aria-labelledby="mgT">
+  <div class="modal-card" style="max-width:820px;max-height:94vh;overflow:auto">
+    <div class="history-head"><h2 id="mgT" style="margin:0" data-i18n="mg_title"></h2><button id="mgClose" class="small" type="button">✕</button></div>
+    <p class="hint" data-i18n="mg_hint"></p>
+    <div class="field"><label for="mgLabel" data-i18n="mg_label"></label><input id="mgLabel" type="text" maxlength="40" autocomplete="off" placeholder="Barraca do Pastel"></div>
+    <div class="field"><label for="mgDay" data-i18n="dw_day"></label><input id="mgDay" type="date"></div>
+    <div class="actions"><button id="mgExport" class="primary" type="button" data-i18n="mg_export"></button><button id="mgShare" type="button" data-i18n="mg_share"></button><button id="mgImportBtn" type="button" data-i18n="mg_import"></button><input id="mgFiles" type="file" accept="application/json,.json" multiple class="hidden"></div>
+    <div id="mgDays" class="actions"></div>
+    <label class="check"><input type="checkbox" id="mgIncOwn" checked><span data-i18n="mg_inc_own"></span></label>
+    <div id="mgOut"></div>
+    <div class="actions"><button id="mgCopy" class="small" type="button" data-i18n="dw_copy"></button></div>
+    <p class="hint" data-i18n="mg_limits"></p>
+  </div>
+</div>
+<div id="dwModal" class="modal hidden" style="z-index:88" role="dialog" aria-modal="true" aria-labelledby="dwT">
+  <div class="modal-card" style="max-height:94vh;overflow:auto">
+    <div class="history-head"><h2 id="dwT" style="margin:0" data-i18n="dw_title"></h2><button id="dwClose" class="small" type="button">✕</button></div>
+    <label class="check"><input type="checkbox" id="dwOn"><span data-i18n="dw_on"></span></label>
+    <p id="dwOffNote" class="hint" data-i18n="dw_off_note"></p>
+    <div id="dwBody" class="hidden">
+      <div class="field"><label for="dwDate" data-i18n="dw_day"></label><input id="dwDate" type="date"></div>
+      <div id="dwSum" class="dw-sum"></div>
+      <div class="field"><label for="dwAmount" data-i18n="dw_amount"></label><input id="dwAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00"></div>
+      <div class="field"><label for="dwNote" data-i18n="dw_note"></label><input id="dwNote" type="text" maxlength="60" autocomplete="off"></div>
+      <div class="actions"><button id="dwBtnOpen" type="button" data-i18n="dw_b_open"></button><button id="dwBtnOut" type="button" data-i18n="dw_b_out"></button><button id="dwBtnIn" type="button" data-i18n="dw_b_in"></button><button id="dwBtnCount" class="primary" type="button" data-i18n="dw_b_count"></button></div>
+      <div id="dwList"></div>
+      <div class="actions"><button id="dwCopy" class="small" type="button" data-i18n="dw_copy"></button><button id="dwCsv" class="small" type="button" data-i18n="dw_csv"></button></div>
+      <p class="hint" data-i18n="dw_limits"></p>
+    </div>
+  </div>
+</div>
+<div id="bfModal" class="modal hidden" style="z-index:88" role="dialog" aria-modal="true" aria-labelledby="bfT">
+  <div class="modal-card" style="max-height:92vh;overflow:auto">
+    <div class="history-head"><h2 id="bfT" style="margin:0" data-i18n="bf_title"></h2><button id="bfClose" class="small" type="button">✕</button></div>
+    <p class="hint" data-i18n="bf_hint"></p>
+    <p id="bfUnsupported" class="warn hidden" data-i18n="bf_unsupported"></p>
+    <p id="bfStatus" class="hint"></p>
+    <div class="actions"><button id="bfPick" class="primary" type="button" data-i18n="bf_pick"></button><button id="bfNow" type="button" disabled data-i18n="bf_now"></button><button id="bfReauth" type="button" class="hidden" data-i18n="bf_reauth"></button></div>
+    <label class="check"><input type="checkbox" id="bfOn" disabled><span data-i18n="bf_on"></span></label>
+    <div class="field-row"><div class="field"><label for="bfEvery" data-i18n="bf_every"></label><select id="bfEvery"><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="30">30</option><option value="60">60</option></select></div>
+    <div class="field"><label for="bfKeep" data-i18n="bf_keep"></label><select id="bfKeep"><option value="5">5</option><option value="10">10</option><option value="20">20</option><option value="30">30</option></select></div></div>
+    <div id="bfFiles"></div>
+    <div class="actions"><button id="bfDownload" class="small" type="button" data-i18n="bf_download"></button><button id="bfForget" class="small" type="button" disabled data-i18n="bf_forget"></button></div>
+    <p class="hint" data-i18n="bf_limits"></p>
+  </div>
+</div>
 <div id="voceModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="voceQrAmt">
   <div class="modal-card voce-qrcard">
     <p id="voceQrBiz" class="voce-qbiz"></p>
@@ -1061,6 +1146,7 @@
     <div id="voceQr" class="voce-qr"></div>
     <p id="voceQrTo" class="voce-qto"></p>
     <p id="voceQrValid" class="hint"></p>
+    <p id="voceQrTimer" class="voce-timer" role="timer"></p>
     <div class="actions"><button id="voceQrPaid" class="primary" type="button"></button><button id="voceQrWa" type="button" data-i18n="voce_wa"></button><button id="voceQrProof" type="button" data-i18n="pr_btn_short"></button><button id="voceQrCam" type="button" data-i18n="pr_cam_short"></button><button id="voceQrClose" type="button" data-i18n="rev_close"></button></div>
     <div id="voceQrOther" class="actions hidden"><button id="voceQrCash" type="button" class="hidden" data-i18n="rc_btn_cash"></button><button id="voceQrCard" type="button" class="hidden" data-i18n="rc_btn_card"></button></div>
     <div class="actions"><button id="voceQrSplit" type="button" class="hidden"></button></div>
@@ -1173,6 +1259,7 @@
     <label class="check"><input type="checkbox" data-q="setPayCash"><span>💵 Aceitar dinheiro (troco)</span></label>
     <label class="check"><input type="checkbox" data-q="setSplitName"><span data-i18n="sp_set_name_q"></span></label>
     <label class="check"><input type="checkbox" data-q="setSplitProof"><span data-i18n="sp_set_proof_q"></span></label>
+    <label class="check"><input type="checkbox" data-q="setQrTimer"><span data-i18n="qt_set_q"></span></label>
     <label class="check"><input type="checkbox" data-q="setProofRead"><span data-i18n="pf_set_q"></span></label>
     <label class="check"><input type="checkbox" data-q="setPayCard"><span>💳 Aceitar cartão</span></label>
     <label class="check"><input type="checkbox" data-q="setBeep"><span>🔔 Bip</span></label>
@@ -1205,6 +1292,8 @@
 <script src="js/recebimento.js"></script>
 <script src="js/dividir.js"></script>
 <script src="js/lote.js"></script>
+<script src="js/etiquetas.js"></script>
+<script src="js/avancado.js"></script>
 <script src="js/promocoes.js"></script>
 <script src="js/estoque.js"></script>
 <script src="js/brindes.js"></script>

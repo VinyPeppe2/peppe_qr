@@ -147,6 +147,7 @@ function showResult(s, add = true, fmt = "") {
   const box = buildInfo(info);
   if (box) $("infoBox").append(box);
   renderExtra(info);
+  if (typeof lbScanCard === "function") lbScanCard(s);   // etiqueta/código de produto da Loja: mostra saldo e «Dar baixa de 1»
   if (add && !historyItems.some(x => x.value === s)) {
     historyItems.unshift({ value: s, format: fmt || "", time: new Date().toISOString() });
     historyItems = historyItems.slice(0, 100);

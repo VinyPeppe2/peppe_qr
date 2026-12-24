@@ -106,7 +106,9 @@ const bkSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1
 async function bkLoad() {
   const r = await syncApi("GET", "/api/backups"); if (r.s !== 200) { $("bkStatus").textContent = t("bk_err"); return; }
   const list = r.j.backups || [], last = list[0], age = last ? Math.floor((Date.now() - Date.parse(last.at)) / 60000) : Infinity;
-  $("bkStatus").className = age > 120 ? "warn" : "hint"; $("bkStatus").textContent = last ? t("bk_last", { a: admAgo(last.at), n: list.length }) + (age > 120 ? " · " + t("bk_old") : "") : t("bk_none");
+  const ck = r.j.check || {}, stale = age > Math.max(45, (r.j.everyMin || 10) * 4);
+  $("bkStatus").className = stale || ck.ok === false ? "warn" : "hint";
+  $("bkStatus").textContent = (last ? t("bk_last", { a: admAgo(last.at), n: list.length }) + (stale ? " · " + t("bk_old") : "") : t("bk_none")) + (ck.ok === false ? " · " + t("bk_chk_bad", { e: ck.error || "" }) : " · " + t("bk_chk_ok", { m: String(r.j.everyMin || 10), k: String(r.j.keep || 10) }));
   $("bkList").replaceChildren(...list.map(b => el("div", { class: "loja-row" }, el("span", { class: "grow", text: bkDate(b.at) + " · " + bkSize(b.size) }),
     el("button", { class: "small", type: "button", text: "⬇ " + t("bk_dl"), onclick: () => bkDownload(b.name) }),
     el("button", { class: "small danger", type: "button", text: "↩ " + t("bk_restore"), onclick: () => bkRestore(b) }))));

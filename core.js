@@ -691,6 +691,69 @@
     if (!out.length && !(read.amount > 0)) out.push({ code: "unread" });
     return out;
   }
+  /* ---------- Gaveta de dinheiro (v7.13): abertura (troco inicial), sangria (retirada), reforço (entrada) e contagem ---------- */
+  const DRAWER_TYPES = ["open", "out", "in", "count"];
+  function drawerClean(arr) {
+    return (Array.isArray(arr) ? arr : []).filter(m => m && typeof m === "object" && DRAWER_TYPES.includes(m.type) && Number.isFinite(Date.parse(m.ts)) && Number.isFinite(Number(m.amount)) && Number(m.amount) >= 0)
+      .slice(-2000).map(m => ({ id: String(m.id || "").slice(0, 40) || "d" + Date.parse(m.ts), ts: new Date(m.ts).toISOString(), type: m.type, amount: Math.round(Number(m.amount) * 100) / 100, note: String(m.note || "").replace(/\s+/g, " ").trim().slice(0, 60) }));
+  }
+  const drawerKey = ts => { const d = new Date(ts); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  /* Resumo de um dia (key «AAAA-MM-DD»). cashSales = dinheiro recebido nas vendas desse dia (já sem o troco devolvido).
+     esperado = abertura + vendas em dinheiro + reforços − sangrias; contado = última contagem do dia; diferença = contado − esperado (null sem contagem). */
+  function drawerDay(moves, cashSales, key) {
+    const list = drawerClean(moves).filter(m => drawerKey(m.ts) === key).sort((a, b) => a.ts.localeCompare(b.ts) || a.id.localeCompare(b.id));
+    const sum = t => round2(list.filter(m => m.type === t).reduce((a, m) => a + m.amount, 0)), counts = list.filter(m => m.type === "count");
+    const open = sum("open"), cin = sum("in"), out = sum("out"), sales = round2(Number(cashSales) || 0), expected = round2(open + sales + cin - out);
+    const counted = counts.length ? counts[counts.length - 1].amount : null;
+    return { key, moves: list, open, sales, in: cin, out, expected, counted, diff: counted === null ? null : round2(counted - expected) };
+  }
+  /* ---------- Juntar fechamentos (v7.14): cada aparelho/barraca exporta o fechamento do dia; o principal importa e soma ---------- */
+  const PACK_METHODS = ["pix", "dinheiro", "cartao"], PACK_MAX = 2000000, PACK_SALES_MAX = 1500;
+  const pnum = x => { const n = Number(x); return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; };
+  const pstr = (x, n) => String(x == null ? "" : x).replace(/\s+/g, " ").trim().slice(0, n);
+  function packCleanData(o) {
+    const by = {}; PACK_METHODS.forEach(m => { by[m] = pnum(o.byMethod && o.byMethod[m]); });
+    const cnt = x => ({ n: Math.max(0, Math.round(Number(x && x.n) || 0)), total: pnum(x && x.total) });
+    const dr = o.drawer || {};
+    return {
+      created: cnt(o.created), received: cnt(o.received), pending: cnt(o.pending), byMethod: by,
+      items: (Array.isArray(o.items) ? o.items : []).slice(0, 300).map(i => ({ label: pstr(i.label, 60), qty: pnum(i.qty), total: pnum(i.total) })).filter(i => i.label),
+      sales: (Array.isArray(o.sales) ? o.sales : []).slice(0, PACK_SALES_MAX).map(x => ({ ts: Number.isFinite(Date.parse(x.ts)) ? new Date(x.ts).toISOString() : "", code: pstr(x.code, 30), amount: pnum(x.amount), method: pstr(x.method, 20), state: ["recebido", "pendente", "cancelado"].includes(x.state) ? x.state : "pendente", client: pstr(x.client, 40) })),
+      drawer: { open: pnum(dr.open), sales: pnum(dr.sales), in: pnum(dr.in), out: pnum(dr.out), expected: pnum(dr.expected), counted: dr.counted === null || dr.counted === undefined ? null : pnum(dr.counted), diff: dr.diff === null || dr.diff === undefined ? null : pnum(dr.diff) }
+    };
+  }
+  /* o aparelho monta o seu pacote do dia: {charges: closingSummary, items, sales, drawer: drawerDay, store?} */
+  function closingPack(parts, meta) {
+    meta = meta || {}; parts = parts || {};
+    const by = Object.assign({ pix: 0, dinheiro: 0, cartao: 0 }, parts.byMethod || {});
+    return Object.assign({ app: "leitor-qr-peppe", kind: "fechamento", v: 1, id: pstr(meta.id, 40) || "f" + Date.now().toString(36), device: pstr(meta.device, 40) || "aparelho", label: pstr(meta.label, 40) || "Barraca", day: pstr(meta.day, 10), exportedAt: (meta.now instanceof Date ? meta.now : new Date()).toISOString() }, packCleanData(Object.assign({}, parts, { byMethod: by })));
+  }
+  function closingPackParse(text) {
+    try {
+      if (typeof text !== "string" || text.length > PACK_MAX) return { ok: false, error: "size" };
+      const o = JSON.parse(text);
+      if (!o || o.app !== "leitor-qr-peppe" || o.kind !== "fechamento" || o.v !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(String(o.day || "")) || !Number.isFinite(Date.parse(o.exportedAt))) return { ok: false, error: "format" };
+      return { ok: true, pack: Object.assign({ app: o.app, kind: o.kind, v: 1, id: pstr(o.id, 40) || "f?", device: pstr(o.device, 40) || "?", label: pstr(o.label, 40) || "Barraca", day: o.day, exportedAt: new Date(o.exportedAt).toISOString() }, packCleanData(o)) };
+    } catch { return { ok: false, error: "json" }; }
+  }
+  /* Guarda um pacote na lista: o mesmo aparelho+dia substitui o anterior (vale o mais novo; reimportar não duplica). Devolve {list, status: "novo"|"atualizado"|"antigo"} */
+  function closingStore(list, pack, max) {
+    const arr = (Array.isArray(list) ? list : []).slice(), i = arr.findIndex(p => p.device === pack.device && p.day === pack.day);
+    if (i >= 0) { if (Date.parse(arr[i].exportedAt) > Date.parse(pack.exportedAt)) return { list: arr, status: "antigo" }; arr[i] = pack; return { list: arr, status: "atualizado" }; }
+    arr.push(pack); return { list: arr.slice(-(max || 40)), status: "novo" };
+  }
+  /* Soma vários pacotes (de um mesmo dia ou não): totais, forma de pagamento, itens e gaveta */
+  function closingMerge(packs) {
+    const T = { sources: 0, created: { n: 0, total: 0 }, received: { n: 0, total: 0 }, pending: { n: 0, total: 0 }, byMethod: { pix: 0, dinheiro: 0, cartao: 0 }, items: [], drawer: { open: 0, sales: 0, in: 0, out: 0, expected: 0, counted: 0, diff: 0, nCount: 0 } }, it = new Map();
+    (packs || []).forEach(p => {
+      T.sources++; ["created", "received", "pending"].forEach(k => { T[k].n += p[k].n; T[k].total += p[k].total; }); PACK_METHODS.forEach(m => { T.byMethod[m] += p.byMethod[m]; });
+      p.items.forEach(i => { const x = it.get(i.label) || { label: i.label, qty: 0, total: 0 }; x.qty += i.qty; x.total += i.total; it.set(i.label, x); });
+      ["open", "sales", "in", "out", "expected"].forEach(k => { T.drawer[k] += p.drawer[k]; }); if (p.drawer.counted !== null) { T.drawer.counted += p.drawer.counted; T.drawer.diff += p.drawer.diff || 0; T.drawer.nCount++; }
+    });
+    ["created", "received", "pending"].forEach(k => { T[k].total = round2(T[k].total); }); PACK_METHODS.forEach(m => { T.byMethod[m] = round2(T.byMethod[m]); }); Object.keys(T.drawer).forEach(k => { if (k !== "nCount") T.drawer[k] = round2(T.drawer[k]); });
+    T.items = [...it.values()].map(x => ({ label: x.label, qty: round2(x.qty), total: round2(x.total) })).sort((a, b) => b.qty - a.qty || b.total - a.total);
+    return T;
+  }
   /* Conferência bancária: «Marcar como pago» no balcão (Pix) deixa a venda valendo, porém «aguardando conferência bancária»; só a Conferência/extrato confirma.
      Marcas: bankWait (balcão marcou) e bankOk {at, via} (conferido). Em conta dividida a marca fica em cada parte (share). */
   function bankObj(c, i) { return i === null || i === undefined ? c : (c && c.split && c.split.shares && c.split.shares[i]) || null; }
@@ -2515,7 +2578,7 @@
     INV_CAP, INV_KINDS, invKey, splitDelimited, parseExpected, inventoryReport, inventoryLookup, inventoryCsv,
     BATCH_CAP, batchKey, newBatch, batchAdd, batchRows, batchSummary, isProduct, isPay, csvSafe, toCsv, batchToCsv,
     SHORTENERS, BRANDS, brandCheck, analyzeUrl, assess, BANK_SITES, barcodeToLinha, parseWifi, parseVcard, gtinCheck, gtinKind,
-    salesList, salesDash, saleStatus, SPLIT_MAX, splitEqual, proofFlags, bankMark, bankConfirm, bankNote, bankState, splitRebalance, splitAdjust, splitUndo, splitSet, splitInfo, splitPay, splitPayer, splitReset, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, parseAliases, payBase, payLink, payLinkParse, parsePageRange, ocrCharVote, payPaid, payRest, payAdd, PAY_METHODS, maskDateTime, e2eBank, ISPB, ocrUnrotate, ocrLayout, ocrSuspects, ocrQtySuggest, moneyFromRead, timeFromRead, parseBrDateTime, ocrLocate, proofsToCsv, proofsToHtml, proofRows, sniffKind, docType, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
+    salesList, salesDash, saleStatus, SPLIT_MAX, splitEqual, proofFlags, closingPack, closingPackParse, closingStore, closingMerge, drawerClean, drawerDay, drawerKey, bankMark, bankConfirm, bankNote, bankState, splitRebalance, splitAdjust, splitUndo, splitSet, splitInfo, splitPay, splitPayer, splitReset, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, parseAliases, payBase, payLink, payLinkParse, parsePageRange, ocrCharVote, payPaid, payRest, payAdd, PAY_METHODS, maskDateTime, e2eBank, ISPB, ocrUnrotate, ocrLayout, ocrSuspects, ocrQtySuggest, moneyFromRead, timeFromRead, parseBrDateTime, ocrLocate, proofsToCsv, proofsToHtml, proofRows, sniffKind, docType, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
     ymKey, SOBRESCREVE, recKey, conflitoTexto, conflitoPartes, achaFornecedor, fzNorm, PLANO_GRUPOS, PLANO_PADRAO, dreGerencial, dreRalo, curvaABC, planoSugere, planoLista, planoGrupoDe, nfeParcelas, nfceChave, nfceTexto, nfceMatchProdutos, imgQualidade, IMGQ, contasAlertas, contasAlertaTexto, recurringState, cleanRecurring, cleanVoce, stmtNumber, stmtDate, parseStatement, matchStatement, matchContas, maskCpfDisplay, sha256Hex, sha256Bytes, auditAppend, auditVerify, auditHead, e2eInfo, parseReceipt, matchReceipt, normTxt, ocrFixNumbers, ocrFindE2E, ocrVoteE2E, ocrExtract, ocrMerge, ocrPayeeCheck, ocrTextDate, ocrIntAmount, parseMachineReport, STORE_METHODS, cleanStore, storeBalances, storeStockIn, storeCount, storeSell, storeVoid, storeSummary, storeApply, adminOverview, adminStores, reconcileBySector, suggestTermMap, gtinValid, privacyKinds, LOOKUP_HOSTS, lookupQuery, lookupUrl, lookupParse, safeLink, FLOW_ACTIONS, cleanFlows, storeSummaryText, storeReportSpec, fuzzyFind, storeLow, storeCartDesc, reconcileTotals, e2eKey, periodRange, closingSummary, chargesToCsv, fillTemplate, guideDirection, guideBox, guideHint, guideLevel, makeFallback,
     userSlug, nfeCheck, nfeMatch, nfePrice, nfeUnitCost, nfeApply, nfeFmtChave, nfeTitle, nfeGtin,
     BANKS, mod11Boleto, mod10, linhaToBarcode, dueDate, nfeValid, parseBoleto, classify
