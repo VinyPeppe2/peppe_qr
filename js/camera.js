@@ -108,7 +108,7 @@ function onDecoded(text, res) {
   const fmt = (res && res.result && res.result.format && res.result.format.formatName) || "";
   const now = Date.now();
   if (isCont()) {
-    const gap = settings.batchMode ? 1500 : 3000;   // no lote, tirar o código da vista e voltar conta nova leitura
+    const gap = (settings.batchMode || (typeof cxOn !== "undefined" && cxOn)) ? 1500 : 3000;   // no lote, tirar o código da vista e voltar conta nova leitura
     if (text === lastCode && now - lastCodeTime < gap) { lastCodeTime = now; return; }
     lastCode = text; lastCodeTime = now; sessionCount++;
     handleScan(text, fmt);

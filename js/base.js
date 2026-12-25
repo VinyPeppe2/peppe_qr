@@ -50,14 +50,14 @@ function loadBatch() {
   return out;
 }
 let batch = loadBatch();
-const isCont = () => settings.continuous || settings.batchMode;
+const isCont = () => settings.continuous || settings.batchMode || (typeof cxOn !== "undefined" && cxOn);
 /* Atualizar de verdade: tira o service worker e os arquivos guardados (os DADOS do app ficam) e recarrega. Também por ?atualizar=1 no endereço. */
 async function atualizarApp() {
   try { if ("serviceWorker" in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch { /* sem SW */ }
   try { if (window.caches) for (const k of await caches.keys()) if (k !== "peppe-auth") await caches.delete(k); } catch { /* sem cache */ }
   const u = new URL(location.href); u.searchParams.delete("atualizar"); u.searchParams.set("v", Date.now().toString(36)); location.replace(u.toString());
 }
-const APP_VERSION = "7.14.3";
+const APP_VERSION = "7.17.1";
 function loadExpected() {
   const e = jget("peppe-expected", null), out = { items: [] };
   if (e && Array.isArray(e.items)) e.items.slice(0, C.INV_CAP).forEach(x => {

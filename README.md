@@ -11,4 +11,4 @@ faça o backup em Ajustes › Backup de vez em quando.
 2. Settings › Pages › Build and deployment › Deploy from a branch › main / (root).
 3. Abra o endereço https://SEU-USUARIO.github.io/NOME-DO-REPOSITORIO/ . O GitHub Pages usa https, então a câmera funciona.
 
-A versão completa (loja, contas, resultado, servidor da festa) fica em outro pacote e não é publicada aqui.
+A **Conta no final** (Ajustes › Modo avançado) funciona aqui, em uma janela aberta pelo botão «🧾 Conta no final» no Você; os dados ficam **só neste aparelho**: faça o backup (Ajustes › Backup) com frequência. A Loja completa (vender, produtos, estoque, contas), o servidor da festa e a Estação ficam no pacote completo, que não é publicado aqui.

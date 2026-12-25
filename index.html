@@ -181,11 +181,13 @@
           <option value="barcode" data-i18n="mode_bar"></option>
         </select>
         <label class="check" id="batchToggleWrap"><input type="checkbox" id="batchToggle"><b data-i18n="batch_mode"></b></label>
+        <label class="check hidden" id="cxToggleWrap"><input type="checkbox" id="cxToggle"><b data-i18n="cx_mode"></b></label>
         <label class="check"><input type="checkbox" id="continuousToggle"><span data-i18n="continuous"></span></label>
         <button id="voiceBtn" class="small" aria-pressed="true"></button>
       </div>
       <div class="cam-wrap" id="camWrap"><div id="reader"></div><canvas id="guide" class="guide" aria-hidden="true"></canvas><div id="dirHint" class="dir-hint" aria-hidden="true"></div></div>
       <p id="cameraStatus" class="status" aria-live="polite"></p>
+      <div id="cxPanel" class="cx-panel hidden" aria-live="polite"></div>
       <div id="batchBar" class="batch-bar hidden"><div class="bb-text"><b id="batchBarCount"></b><div id="batchBarLast" class="hint"></div></div><button id="batchFinish" class="small primary" data-i18n="batch_finish"></button><button id="batchOpen" class="small" data-i18n="batch_open"></button></div>
       <div id="zoomWrap" class="zoom hidden"><span data-i18n="zoom"></span><input type="range" id="zoomRange" min="1" max="4" step="0.1" value="1" aria-label="Zoom"></div>
       <div class="actions" id="camActions">
@@ -248,12 +250,12 @@
 <section id="page-voce" class="page hidden"><div class="panel">
   <div class="history-head"><h2 style="margin:0" data-i18n="voce_title"></h2>
     <div class="voce-seg" role="tablist" aria-label="Modo Você">
-      <button type="button" data-vtab="quick" aria-selected="true" data-i18n="lj_t_quick"></button><button type="button" data-vtab="sell" aria-selected="false" data-i18n="lj_t_sell"></button><button type="button" data-vtab="prod" aria-selected="false" data-i18n="lj_t_prod"></button><button type="button" data-vtab="stock" aria-selected="false" data-i18n="lj_t_stock"></button><button type="button" data-vtab="sum" aria-selected="false" data-i18n="lj_t_sum"></button><button type="button" data-vtab="conf" aria-selected="false" data-i18n="lj_t_conf"></button><button type="button" data-vtab="contas" aria-selected="false">💰 Contas</button><button type="button" data-vtab="dre" aria-selected="false">📊 Resultado</button>
+      <button type="button" data-vtab="quick" aria-selected="true" data-i18n="lj_t_quick"></button><button type="button" data-vtab="sell" aria-selected="false" data-i18n="lj_t_sell"></button><button type="button" data-vtab="prod" aria-selected="false" data-i18n="lj_t_prod"></button><button type="button" data-vtab="stock" aria-selected="false" data-i18n="lj_t_stock"></button><button type="button" data-vtab="sum" aria-selected="false" data-i18n="lj_t_sum"></button><button type="button" data-vtab="conf" aria-selected="false" data-i18n="lj_t_conf"></button><button type="button" data-vtab="contas" aria-selected="false">💰 Contas</button><button type="button" data-vtab="dre" aria-selected="false">📊 Resultado</button><button type="button" data-vtab="tab" class="hidden" aria-selected="false">🧾</button>
     </div></div>
   <p class="hint" id="voceBiz"></p>
   <div id="voceQuick">
   <div id="voceFocusBar" class="voce-focus-bar"><b>🛒 Somar vários</b><span class="grow"></span><span id="voceFocusTot" class="voce-focus-tot"></span><button id="voceFocusQty" type="button" class="small" aria-pressed="false" data-i18n-label="tt_qty">×N</button><button id="voceFocusMenu" type="button" class="small voce-menu-btn" aria-haspopup="true" aria-expanded="false" data-i18n-label="tt_menu">⋮</button><button id="voceFocusExit" type="button" class="small" data-i18n-label="tt_exit">✕</button></div>
-  <div class="actions"><button id="voceEditBtn" class="small" type="button"></button></div>
+  <div class="actions"><button id="voceEditBtn" class="small" type="button"></button><button id="tbOpenBtn" class="small hidden" type="button"></button></div>
   <p class="hint" data-i18n="voce_hint"></p>
   <div id="voceNeedPix" class="warn hidden" data-i18n="voce_need_pix"></div>
   <p id="voceEmpty" class="hint hidden" data-i18n="voce_empty"></p>
@@ -329,6 +331,7 @@
     <p class="hint">Use o XML que o fornecedor manda (e-mail ou WhatsApp). O arquivo é lido só neste aparelho: confere a nota, liga aos seus produtos e dá a entrada.</p><div id="nfePanel"></div></div><div id="lojaStockList" class="loja-list"></div></div>
   <div id="lojaContas" class="hidden"><div id="contasBox"></div></div>
   <div id="lojaDre" class="hidden"><div id="dreBox"></div></div>
+  <div id="lojaTab" class="hidden"></div>
   <div id="lojaConf" class="hidden">
     <p class="hint" data-i18n="cf_hint"></p>
     <div class="field-row"><div class="field"><label for="cfPeriod" data-i18n="lj_period"></label><select id="cfPeriod"><option value="day" data-i18n="cx_day"></option><option value="all" data-i18n="lj_all"></option></select></div>
@@ -507,6 +510,7 @@
   </div>
   <div id="batchStats" class="stats batch-stats"></div>
   <div id="batchWarnings"></div>
+  <div id="cpBar"></div>
   <details id="invBox" class="inv">
     <summary data-i18n="inv_title"></summary>
     <p class="hint" data-i18n="inv_hint"></p>
@@ -1064,6 +1068,27 @@
     <p class="hint" data-i18n="qt_hint"></p>
   </div>
 </div>
+<div id="cpModal" class="modal hidden" style="z-index:88" role="dialog" aria-modal="true" aria-labelledby="cpT">
+  <div class="modal-card" style="max-width:520px;max-height:94vh;overflow:auto">
+    <div class="history-head"><h2 id="cpT" style="margin:0" data-i18n="cp_title"></h2><button id="cpClose" class="small" type="button" style="width:auto;margin-left:auto;align-self:flex-start;min-width:44px" data-i18n-label="rev_close">✕</button></div>
+    <p class="hint" data-i18n="cp_hint"></p>
+    <p class="hint"><b id="cpProg"></b></p>
+    <p class="cp-code"><span data-i18n="cp_code"></span>: <b id="cpCode"></b></p>
+    <div class="field"><label for="cpName" data-i18n="cp_name"></label><input id="cpName" type="text" maxlength="40" autocomplete="off"></div>
+    <div class="field-row">
+      <div class="field"><label for="cpPrice" data-i18n="cp_price"></label><input id="cpPrice" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>
+      <div class="field"><label for="cpCost" data-i18n="cp_cost"></label><input id="cpCost" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="cpQty" data-i18n="cp_qty"></label><input id="cpQty" type="number" min="0" max="99999" inputmode="numeric"></div>
+      <div class="field"><label for="cpMin" data-i18n="cp_min"></label><input id="cpMin" type="number" min="0" max="99999" inputmode="numeric" placeholder="0"></div>
+    </div>
+    <p class="hint" id="cpQtyHint"></p>
+    <div class="actions"><button id="cpSave" class="primary" type="button" data-i18n="cp_save"></button><button id="cpSkip" type="button" data-i18n="cp_skip"></button></div>
+  </div>
+</div>
+<div id="tbMain" class="modal hidden" style="z-index:87" role="dialog" aria-modal="true" aria-labelledby="tbMainT"><div class="modal-card" style="max-width:640px;max-height:94vh;overflow:auto"><div class="history-head"><h2 id="tbMainT" style="margin:0" data-i18n="tb_tab"></h2><button id="tbMainClose" class="small" type="button" style="width:auto;margin-left:auto;align-self:flex-start;min-width:44px">✕</button></div><div id="lojaTabLite"></div></div></div>
+<div id="tbModal" class="modal hidden" style="z-index:88" role="dialog" aria-modal="true"><div class="modal-card" style="max-width:560px;max-height:94vh;overflow:auto"><div class="history-head"><span></span><button id="tbModalClose" class="small" type="button" style="width:auto;margin-left:auto;align-self:flex-start;min-width:44px">✕</button></div><div id="tbModalBody"></div></div></div>
 <div id="lbModal" class="modal hidden" style="z-index:88" role="dialog" aria-modal="true" aria-labelledby="lbT">
   <div class="modal-card" style="max-width:760px;max-height:94vh;overflow:auto">
     <div class="history-head"><h2 id="lbT" style="margin:0" data-i18n="lb_title"></h2><button id="lbClose" class="small" type="button" data-i18n-label="rev_close">✕</button></div>
@@ -1088,6 +1113,8 @@
       <button id="advBackup" type="button" data-i18n="adv_backup"></button>
       <button id="advDrawer" type="button" data-i18n="adv_drawer"></button>
       <button id="advMerge" type="button" data-i18n="adv_merge"></button>
+      <label class="check"><input type="checkbox" id="advTab"><b data-i18n="tb_adv"></b></label>
+      <p class="hint" data-i18n="tb_adv_hint"></p>
     </div>
   </div>
 </div>
@@ -1324,6 +1351,9 @@
 <script src="js/cloud.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/batch.js"></script>
+<script src="js/cadprod.js"></script>
+<script src="js/modocaixa.js"></script>
+<script src="js/contafinal.js"></script>
 <script src="js/pdf.js"></script>
 <script src="js/caixa.js"></script>
 <script src="js/ocrtool.js"></script>

@@ -280,6 +280,7 @@ function handleScan(text, fmt) {
   // QR de pareamento do PC (conta na nuvem): é consumido aqui e não vira resultado de leitura
   try { if (typeof cloudPairHandle === "function" && cloudPairHandle(text)) return; } catch (e) { PeppeGuard.log("cloud:pair", e); }
   try { if (typeof pcSend === "function") pcSend(text, fmt); } catch (e) { PeppeGuard.log("pc:send", e); }
+  if (typeof cxOn !== "undefined" && cxOn && typeof cxScan === "function") { cxScan(text); return null; }   // Modo caixa: leitura de produto entra na conta
   if (settings.batchMode) { batchRead(text, fmt); return null; }
   const info = showResult(text, true, fmt);
   feedback();

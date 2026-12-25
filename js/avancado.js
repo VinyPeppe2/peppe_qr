@@ -81,7 +81,7 @@ async function bfInit() {
   try { bf.dir = await bfLoadHandle() || null; } catch { bf.dir = null; }
   if (bf.dir) await bfPerm(false); bfRender(); bfTick();
 }
-const advOpen = () => $("advModal").classList.remove("hidden"), advClose = () => $("advModal").classList.add("hidden");
+const advOpen = () => { if ($("advTab") && typeof tbOn === "function") $("advTab").checked = tbOn(); $("advModal").classList.remove("hidden"); }, advClose = () => $("advModal").classList.add("hidden");
 function bfOpen() { $("bfModal").classList.remove("hidden"); bfPerm(false).then(bfRender); }
 
 PeppeGuard.step("avancado#1", () => {

@@ -32,6 +32,8 @@ function applyFeatures() {
   const F = settings.features;
   document.querySelectorAll(".tab[data-page]").forEach(tb => tb.classList.toggle("hidden", !C.pageEnabled(tb.dataset.page, F)));
   $("batchToggleWrap").classList.toggle("hidden", !F.batch);
+  $("cxToggleWrap").classList.toggle("hidden", F.voce === false);   // Modo caixa precisa do «Você» (carrinho e cobrança)
+  if (F.voce === false && typeof cxSet === "function" && cxOn) cxSet(false);
   if (!F.batch && settings.batchMode) { settings.batchMode = false; saveSettings(); }
   $("batchToggle").checked = !!settings.batchMode && F.batch;
   $("toGenBtn").classList.toggle("hidden", !F.gen);

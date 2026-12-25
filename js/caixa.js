@@ -25,7 +25,7 @@ function closingText() {
   const s = closingData(), per = t("cx_" + ($("clPeriod").value || "day"));
   return [t("cx_title") + " — " + per, t("cx_created") + ": " + s.created.n + " · " + fmtMoney(s.created.total), t("cx_received") + ": " + s.received.n + " · " + fmtMoney(s.received.total),
     t("cx_pending") + ": " + s.pending.n + " · " + fmtMoney(s.pending.total) + (s.overdue ? " (" + t("cx_overdue") + ": " + s.overdue + ")" : "")]
-    .concat(s.byClient.map(r => "• " + clientName(r.client) + ": " + t("cx_row", { p: fmtMoney(r.pending), np: r.pendingN, r: fmtMoney(r.received), nr: r.receivedN }))).join("\n");
+    .concat(s.byClient.map(r => "• " + clientName(r.client) + ": " + t("cx_row", { p: fmtMoney(r.pending), np: r.pendingN, r: fmtMoney(r.received), nr: r.receivedN })), (typeof tbOpenLine === "function" && tbOpenLine()) ? [tbOpenLine()] : []).join("\n");
 }
 function closingSpec() {
   const s = closingData(), now = new Date(), per = t("cx_" + ($("clPeriod").value || "day"));

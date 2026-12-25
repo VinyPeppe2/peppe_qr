@@ -7,7 +7,7 @@
 PeppeGuard.mod("loja");
 
 let storeKey = "peppe-store", store = C.cleanStore(jget(storeKey, null)), lojaTabNow = "quick", lojaGroup = "";
-const cart = new Map(), saveStore = () => jset(storeKey, store), LOJA_IDS = { quick: "voceQuick", sell: "lojaSell", prod: "lojaProd", stock: "lojaStock", sum: "lojaSum", conf: "lojaConf", contas: "lojaContas", dre: "lojaDre" };
+const cart = new Map(), saveStore = () => jset(storeKey, store), LOJA_IDS = { quick: "voceQuick", sell: "lojaSell", prod: "lojaProd", stock: "lojaStock", sum: "lojaSum", conf: "lojaConf", tab: "lojaTab", contas: "lojaContas", dre: "lojaDre" };
 const ljReceived = () => new Set([...(typeof charges !== "undefined" ? charges : []).filter(c => c.received).map(c => c.id), ...store.paid]);
 const emit = (kind, payload) => { if (typeof syncEmit === "function") syncEmit(kind, payload); };
 // Conectado ao servidor: cada setor usa o seu próprio armazém local (os dados avulsos de antes ficam intocados)
@@ -20,7 +20,7 @@ function lojaTab(tab) {
   Object.entries(LOJA_IDS).forEach(([k, id]) => $(id).classList.toggle("hidden", k !== lojaTabNow));
   lojaRender();
 }
-function lojaRender() { if (typeof renderVoce === "function") renderVoce(); ({ sell: renderSell, prod: renderProd, stock: renderStock, sum: renderSum, conf: renderConf, contas: () => { if (typeof renderContas === "function") renderContas(); }, dre: () => { if (typeof renderDre === "function") renderDre(); } }[lojaTabNow] || (() => {}))(); }
+function lojaRender() { if (typeof renderVoce === "function") renderVoce(); ({ sell: renderSell, prod: renderProd, stock: renderStock, sum: renderSum, conf: renderConf, contas: () => { if (typeof renderContas === "function") renderContas(); }, dre: () => { if (typeof renderDre === "function") renderDre(); }, tab: () => { if (typeof tbRender === "function") tbRender(); } }[lojaTabNow] || (() => {}))(); }
 const cartLines = () => [...cart.entries()].map(([pid, qty]) => ({ pid, qty })).filter(l => store.products.some(p => p.id === l.pid));
 /* Promoções da Loja (mesma tabela do «Você», item = «lj:id»): preço promocional nas unidades que o limite da promoção permitir; o resto vai a preço cheio. */
 function ljPromoPrice(price, pr) { const u = Math.round(price * 100), d = pr.pct > 0 ? Math.round(u * pr.pct / 100) : Math.min(u, Math.round((pr.off || 0) * 100)); return Math.max(0, u - d) / 100; }

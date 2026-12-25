@@ -78,6 +78,7 @@ function batchRowEl(row) {
   if (parts.length) box.append(el("div", { class: "sub", text: parts.join(" · ") }));
   if (payDupRow) box.append(el("div", { class: "hint", text: t("batch_dup_pay_hint") }));
   if (why) box.append(el("div", { class: "hint", text: t(why.key, why.params) }));
+  if (typeof cpRowExtra === "function" && C.isProduct(row)) box.append(cpRowExtra(item));   // produto cadastrado ou botão «Cadastrar produto»
   box.append(ctrl);
   return box;
 }
@@ -93,6 +94,7 @@ function renderBatch() {
   if (s.dups) box("warn", t("batch_warn_dups", { n: s.dups }));
   if (s.overdue) box("warn", t("batch_warn_overdue", { n: s.overdue }));
   if (s.bad) box("bad", t("batch_warn_bad", { n: s.bad }));
+  if (typeof cpBar === "function") cpBar();
   const f = $("batchFilter").value, q = $("batchSearch").value.trim().toLowerCase();
   const shown = rows.filter(r => (f === "all" || (f === "alerts" && (r.a.level === "warn" || r.a.level === "bad")) || (f === "pay" && C.isPay(r)) || (f === "products" && C.isProduct(r)))
     && (!q || (r.item.value + " " + kindLabel(r.info.kind)).toLowerCase().includes(q)));
