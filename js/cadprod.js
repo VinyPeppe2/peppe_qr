@@ -9,7 +9,7 @@
 PeppeGuard.mod("cadprod");
 
 const CP_CODE = /^[\w.-]{1,24}$/;   // mesmo formato aceito no cadastro de produtos (core.cleanStore)
-const cp = { queue: [], i: 0, saved: 0, add: false };
+const cp = { queue: [], i: 0, saved: 0, add: false, manual: false };
 const cpCodeCount = code => { const it = Object.values(batch.items).find(x => x.value === code); return it ? Math.max(1, it.count || 1) : 1; };
 function cpPending() {
   const seen = new Set();
@@ -28,22 +28,23 @@ function cpBar() {
 }
 function cpOpen(codes, addToCart) {
   const q = (codes || []).filter(c => CP_CODE.test(c) && !lbFind(c)); if (!q.length) { toast(t("cp_none")); return; }
-  cp.queue = q; cp.i = 0; cp.saved = 0; cp.add = !!addToCart; $("cpModal").classList.remove("hidden"); cpShow();
+  cp.queue = q; cp.i = 0; cp.saved = 0; cp.add = !!addToCart; cp.manual = false; $("cpModal").classList.remove("hidden"); cpShow();
 }
-function cpClose() { $("cpModal").classList.add("hidden"); cp.add = false; if (typeof batchChanged === "function") batchChanged(); if (typeof cxRender === "function") { cxRender(); if (typeof renderSell === "function") renderSell(); } }
+function cpOpenManual() { cp.queue = [""]; cp.i = 0; cp.saved = 0; cp.add = false; cp.manual = true; $("cpModal").classList.remove("hidden"); cpShow(); }
+function cpClose() { $("cpModal").classList.add("hidden"); cp.add = false; if (typeof batchChanged === "function") batchChanged(); if (typeof cxRender === "function") { cxRender(); if (typeof renderSell === "function") renderSell(); } if (typeof tbRender === "function") tbRender(); }
 function cpShow() {
-  while (cp.i < cp.queue.length && lbFind(cp.queue[cp.i])) cp.i++;   // já cadastrado no meio do caminho (outra aba, sincronização)
+  while (cp.i < cp.queue.length && cp.queue[cp.i] && lbFind(cp.queue[cp.i])) cp.i++;   // já cadastrado no meio do caminho (outra aba, sincronização)
   if (cp.i >= cp.queue.length) { if (cp.saved) toast(t("cp_done", { n: String(cp.saved) }), 4000); cpClose(); return; }
   const code = cp.queue[cp.i];
   $("cpProg").textContent = t("cp_prog", { i: String(cp.i + 1), n: String(cp.queue.length) });
-  $("cpCode").textContent = code; $("cpName").value = ""; $("cpPrice").value = ""; $("cpCost").value = ""; $("cpMin").value = ""; $("cpQty").value = String(cpCodeCount(code));
-  $("cpQtyHint").textContent = t("cp_qty_hint", { n: String(cpCodeCount(code)) }); $("cpName").focus();
+  $("cpCode").textContent = code || t("cp_no_code"); $("cpName").value = ""; $("cpPrice").value = ""; $("cpCost").value = ""; $("cpMin").value = ""; $("cpQty").value = code ? String(cpCodeCount(code)) : "0";
+  $("cpQtyHint").textContent = code ? t("cp_qty_hint", { n: String(cpCodeCount(code)) }) : t("cp_qty_manual"); $("cpName").focus();
 }
 function cpSave() {
-  const code = $("cpCode").textContent, name = $("cpName").value.replace(/\s+/g, " ").trim();
+  const code = cp.queue[cp.i], name = $("cpName").value.replace(/\s+/g, " ").trim();
   if (!name) { toast(t("cp_need_name")); $("cpName").focus(); return; }
   if (store.products.length >= 200) { toast(t("lj_p_full")); return; }
-  if (lbFind(code)) { toast(t("lj_code_dup")); cp.i++; cpShow(); return; }
+  if (code && lbFind(code)) { toast(t("lj_code_dup")); cp.i++; cpShow(); return; }
   const price = Number(C.moneyParse($("cpPrice").value) || 0), cost = Number(C.moneyParse($("cpCost").value) || 0);
   const min = Math.max(0, Math.floor(Number($("cpMin").value) || 0)), qty = Math.max(0, Math.floor(Number($("cpQty").value) || 0));
   const p = C.cleanStore({ products: [{ id: newId(), name, price, cost, min, code }] }).products[0]; if (!p) { toast(t("cp_need_name")); return; }
