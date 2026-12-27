@@ -19,7 +19,9 @@ const saveStock = () => jset("peppe-stock", stock);
 const stockOn = () => settings.stockOn === true;
 const stockCtl = k => stockOn() && stock.on[k] === true;
 const stockLive = () => charges.filter(c => c && !c.cancelled);   // só vendas que continuam valendo
-function stockSold(k) { let n = 0; stockLive().forEach(c => (c.stk || []).forEach(s => { if (s.k === k) n += Number(s.q) || 0; })); return n; }
+/* Conta no final: o que foi retirado dos botões do Você também baixa o estoque (linha ativa da conta; desfazer a linha devolve) */
+function stockTabOut(k) { const out = []; if (typeof tabs === "undefined" || !Array.isArray(tabs)) return out; const pid = "btn:" + k; tabs.forEach(a => (a.lines || []).forEach(l => { if (!l.void && !l.disc && l.pid === pid) out.push({ ts: l.ts, q: Number(l.qty) || 0 }); })); return out; }
+function stockSold(k) { let n = 0; stockLive().forEach(c => (c.stk || []).forEach(s => { if (s.k === k) n += Number(s.q) || 0; })); stockTabOut(k).forEach(x => { n += x.q; }); return n; }
 const stockIn = k => stock.mv.reduce((a, m) => a + (m.k === k ? m.q : 0), 0);
 const stockBal = k => stockIn(k) - stockSold(k);
 const stockBase = k => stock.mv.reduce((a, m) => a + (m.k === k && m.q > 0 ? m.q : 0), 0);   // referência das faixas de aviso
@@ -130,6 +132,7 @@ function stockClosing(kind, now) {
     const r = { k, label: stockLabel(k), ini: 0, ent: 0, vend: 0, brin: 0, perda: 0, ajuste: 0 };
     stock.mv.filter(m => m.k === k).forEach(m => { const x = ts(m.ts); if (x < a) r.ini += m.q; else if (x < b) { if (m.why === "perda") r.perda += -m.q; else if (m.why === "ajuste") r.ajuste += m.q; else r.ent += m.q; } });
     stockLive().forEach(c => (c.stk || []).forEach(sl => { if (sl.k !== k) return; const x = ts(c.ts), q = Number(sl.q) || 0; if (x < a) r.ini -= q; else if (x < b) { if (sl.g) r.brin += q; else r.vend += q; } }));
+    stockTabOut(k).forEach(l => { const x = ts(l.ts); if (x < a) r.ini -= l.q; else if (x < b) r.vend += l.q; });
     r.fim = r.ini + r.ent + r.ajuste - r.perda - r.vend - r.brin;
     return r;
   });

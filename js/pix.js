@@ -97,7 +97,7 @@ function nextRef() {
   jset("peppe-chargeseq", { d: day, n });
   return C.chargeRef(now, n);
 }
-function waGreet(now) { const h = (now instanceof Date ? now : new Date()).getHours(); return t(h < 12 ? "wa_g_m" : h < 18 ? "wa_g_t" : "wa_g_n"); }
+function waGreet(now) { const h = (now instanceof Date ? now : new Date()).getHours(); return t(h < 5 ? "wa_g_x" : h < 12 ? "wa_g_m" : h < 18 ? "wa_g_t" : "wa_g_n"); }
 function waItemsOn(c) { return settings.waItems !== false && Array.isArray(c.rodada) && c.rodada.length > 0; }
 function waText(c, o) {
   const nm = (c.client || "").replace(/\s+/g, " ").trim().split(" "), first = (/^(dona|seu|sr|sra|dr|dra|tia|tio|vo|vovo|padre|pe|irma|irmao|madrinha|padrinho|prima|primo|mae|pai)\.?$/i.test(C.normTxt(nm[0])) && nm[1] ? nm.slice(0, 2).join(" ") : nm[0]) || "", hello = t("wa_hello", { g: waGreet(), n: first ? ", " + first : "" });

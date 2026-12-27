@@ -39,6 +39,10 @@ async function svPhotoShow() {
   if (svView.url) { try { URL.revokeObjectURL(svView.url); } catch { /* ok */ } svView.url = ""; }
   $("svPhotoTitle").textContent = (c.code ? c.code + " · " : "") + "Foto " + (svView.i + 1) + " de " + list.length;
   $("svPhotoInfo").textContent = (p.name || "foto") + " · " + fmtDateTime(p.ts) + " · " + (p.level === "anexo" ? "anexo" : lvText(p.level));
+  { let wb = $("svPhotoWarn"); if (!wb) { wb = el("div", { id: "svPhotoWarn", class: "pf-warn hidden", role: "alert" }); $("svPhotoInfo").after(wb); }
+    const fl = typeof proofFlagList === "function" ? proofFlagList(c, p) : [];
+    wb.replaceChildren(); wb.classList.toggle("hidden", !fl.length);
+    if (fl.length) wb.append(el("b", { text: "⚠ " + t("pf_review") }), el("p", { text: fl.map(proofFlagText).join(" · ") }), el("p", { class: "hint", text: t("pf_trace") }), el("div", { class: "actions" }, el("button", { type: "button", class: "small", text: "✔ " + t("pf_ack"), onclick: () => { proofAck(c, p); svPhotoShow(); } }), el("button", { type: "button", class: "small", text: "🗑 " + t("pf_remove_wrong"), onclick: () => $("svPhotoDel").click() }))); }
   $("svPrev").disabled = svView.i === 0; $("svNext").disabled = svView.i >= list.length - 1;
   stage.replaceChildren(el("p", { class: "hint", text: "Carregando…" }));
   const f = await proofFiles.get(p.id); if (svView.c !== c || saleProofs(c)[svView.i] !== p) return;

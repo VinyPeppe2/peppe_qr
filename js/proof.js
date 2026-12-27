@@ -470,10 +470,20 @@ async function proofReadQuick(file) {   // devolve {amount, e2e, at, scheduled, 
   if (!rec) return null;
   return { amount: rec.amount || 0, e2e: rec.e2e || "", at: rec.at || "", scheduled: !!rec.scheduled, failed: !!rec.failed, refund: !!rec.refund, docType: rec.docType || (txt ? C.docType(txt).type : "") };
 }
+let prPend = 0, prPillT = 0;
+function prPill(doneMsg) {   // aviso fixo enquanto os comprovantes anexados são lidos em segundo plano (antes ficava em silêncio até o resultado)
+  let b = $("prBgPill"); if (!b) { b = el("div", { id: "prBgPill", class: "pr-pill hidden", role: "status", "aria-live": "polite" }); document.body.append(b); }
+  clearTimeout(prPillT);
+  if (prPend > 0) { b.textContent = "🔎 " + t("pr_bg_reading", { n: String(prPend) }); b.classList.remove("hidden"); }
+  else if (doneMsg) { b.textContent = "✔ " + t("pr_bg_done"); b.classList.remove("hidden"); prPillT = setTimeout(() => b.classList.add("hidden"), 4000); }
+  else b.classList.add("hidden");
+}
 function proofReadBg(id) {
   if (settings.proofAutoRead === false) return Promise.resolve();
+  prPend++; prPill();
   prQueue = prQueue.then(async () => {
-    const p = proofs.find(x => x.id === id); if (!p || p.read) return;
+    const p = proofs.find(x => x.id === id); if (!p || p.read) { prPend = Math.max(0, prPend - 1); prPill(prPend === 0); return; }
+    const prDec = true;
     try {
       const f = await proofFiles.get(id); if (!f) return;
       const rd = await proofReadQuick(f);
@@ -481,19 +491,25 @@ function proofReadBg(id) {
       if (p.read.e2e && !p.e2e) p.e2e = p.read.e2e;
       saveProofs();
       const c = charges.find(x => x.id === p.chargeId), fl = c ? proofFlagList(c, p) : [];
-      if (typeof auditLog === "function" && c) auditLog("proof_read", c, (fl.length ? fl.map(x => x.code).join(",") : "ok") + (p.read.amount ? " " + fmtMoney(p.read.amount) : ""));
-      const loud = fl.filter(x => x.code !== "unread");
-      if (loud.length) { const msg = "⚠ " + t("pf_toast", { w: loud.map(proofFlagText).join(" · ") }); toast(msg, 9000); say(msg.replace(/^⚠\s*/, ""), { queue: true }); }
+      if (typeof auditLog === "function" && c) auditLog("proof_read", c, (fl.length ? fl.map(x => x.code).join(",") : "ok") + (p.read.amount ? " " + fmtMoney(p.read.amount) : "") + " · " + String(p.name || "").slice(0, 60));
+      const loud = fl;   // inclui «não consegui ler» e «não parece comprovante»: antes ficavam quietos e passavam despercebidos
+      if (loud.length) { const msg = "⚠ " + t("pf_toast", { w: loud.map(proofFlagText).join(" · ") }) + " " + t("pf_toast_tail"); toast(msg, 14000); say(msg.replace(/^⚠\s*/, ""), { queue: true }); }
       else if (!fl.length) toast(t("pf_ok", { v: p.read.amount ? fmtMoney(p.read.amount) : "" }), 4000);
       if (typeof renderBx === "function") renderBx(); if (typeof splitRefresh === "function") splitRefresh(); if (typeof ltRender === "function" && !$("loteModal").classList.contains("hidden")) ltRender();
     } catch (e) { PeppeGuard.log("proof:readbg", e); }
+    finally { if (prDec) { prPend = Math.max(0, prPend - 1); prPill(prPend === 0); } }
   });
   return prQueue;
 }
 function proofFlagList(c, p) {   // alertas desse comprovante frente à venda (ou à parte) a que ele pertence
-  if (!p || !p.read) return [];
+  if (!p || !p.read || p.warnAck) return [];   // «Já revisei»: o aviso sai da tela; o rastro fica na auditoria
   const sh = Number.isInteger(p.share) && c.split ? c.split.shares[p.share] : null;
   return C.proofFlags(p.read, { expected: sh ? sh.amount : (c.split ? 0 : (C.payRest(c) || c.amount)), saleTs: c.ts, dupE2e: !!(p.read.e2e && proofs.some(q => q.id !== p.id && q.e2e && String(q.e2e).toUpperCase() === String(p.read.e2e).toUpperCase())) });
+}
+function proofAck(c, p) {   // «Já revisei»: some o aviso, fica registrado quem/quando na auditoria (o arquivo e a venda não mudam)
+  const codes = proofFlagList(c, p).map(f => f.code).join(","); p.warnAck = new Date().toISOString(); saveProofs();
+  if (typeof auditLog === "function") auditLog("proof_ack", c, (codes || "-") + " · " + String(p.name || "").slice(0, 60));
+  if (typeof renderBx === "function") renderBx(); if (typeof splitRefresh === "function") splitRefresh();
 }
 function proofFlagText(f) {
   return t("pf_" + f.code, { a: f.code === "amount_diff" ? fmtMoney(f.a) : f.a ? new Date(f.a).toLocaleDateString(LANGTAG[lang]) : "", b: f.b ? fmtMoney(f.b) : "" });

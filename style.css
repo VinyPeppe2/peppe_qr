@@ -766,3 +766,17 @@ html.app-ready #splash{animation:spOut .28s forwards;pointer-events:none}
 .cx-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.cx-actions button:last-child{grid-column:1/-1}
 .cx-pay{min-height:52px;font-size:1.05rem}
 #cxToggleWrap.on b{color:#047857}
+
+/* Conta no final: seletor de origem, linha tocável, faixa de confirmar número, resumo */
+.tb-seg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.tb-seg button{border-radius:999px;padding:8px 14px;font-size:14px}
+.tb-seg button[aria-selected="true"]{background:var(--accent,#0a7d52);color:#fff;border-color:transparent}
+.tb-tap{cursor:pointer}.tb-tap:hover{background:rgba(127,127,127,.12)}
+.tb-wel{border:2px solid var(--accent,#0a7d52);border-radius:12px;padding:10px 12px;margin:8px 0}
+.tb-wel-num{font-size:24px;font-weight:700;letter-spacing:.5px;margin:4px 0}
+.tb-sum{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0;padding:8px 10px;border-radius:10px;background:rgba(127,127,127,.12)}
+.tb-owes{color:#c0392b}
+.pr-pill{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:1050;background:#0a7d52;color:#fff;padding:10px 16px;border-radius:999px;font-weight:600;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.35);max-width:92vw;text-align:center}
+.pr-pill.hidden{display:none}
+.pf-warn{border:2px solid #c0392b;border-radius:10px;padding:8px 12px;margin:8px 0;background:rgba(192,57,43,.10)}.pf-warn p{margin:4px 0}
+.tb-sug{display:flex;flex-direction:column;gap:4px;margin:4px 0}.tb-sug-row{text-align:left;width:100%;padding:10px 12px;border-radius:10px}.tb-sug-new{font-weight:600}
