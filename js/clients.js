@@ -79,7 +79,7 @@ PeppeGuard.step("clients#2", () => {
   $("pixClientCpf").oninput = () => { const m = C.cpfMask($("pixClientCpf").value.replace(/\D/g, "").slice(0, 11)); if (m !== $("pixClientCpf").value) $("pixClientCpf").value = m; };
   $("pixClientPhone").oninput = () => { const m = C.phoneMask($("pixClientPhone").value); if (m !== $("pixClientPhone").value) $("pixClientPhone").value = m; };
   $("clientSave").onclick = () => {
-    const name = $("pixClientName").value.replace(/\s+/g, " ").trim().slice(0, 40);
+    const name = C.nameCase($("pixClientName").value).slice(0, 40);
     if (!name) { toast(t("cl_need_name")); return; }
     if (clients.length >= 200) { toast(t("batch_full")); return; }
     const cpf = $("pixClientCpf").value.replace(/\D/g, "");

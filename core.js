@@ -829,7 +829,7 @@
     const part = payAdd(c, { amount: s.amount, method: o && o.method || s.method, at: o && o.at, proof: o && o.proof, share: i }); if (!part) return null;
     if (o && o.payer) splitPayer(c, i, o.payer); return part;
   }
-  function splitPayer(c, i, name) { const s = c && c.split && c.split.shares[i]; if (!s) return false; s.payer = String(name || "").replace(/\s+/g, " ").trim().slice(0, 30); if (!s.payer) delete s.payer; c.dirty = true; return true; }
+  function splitPayer(c, i, name) { const s = c && c.split && c.split.shares[i]; if (!s) return false; s.payer = nameCase(name).slice(0, 30); if (!s.payer) delete s.payer; c.dirty = true; return true; }
   /* Ajustar o valor de uma parte ABERTA (alguém avisou que paga mais ou menos): as outras partes abertas absorvem a diferença; partes já pagas não mudam. */
   function splitAdjust(c, i, value) {
     const sh = c && c.split && c.split.shares, s = sh && sh[i]; if (!s || c.received || c.cancelled) return { ok: false, why: "closed" };
@@ -1745,7 +1745,7 @@
     const o = raw && typeof raw === "object" ? raw : {}, str = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
     const products = (Array.isArray(o.products) ? o.products : []).filter(p => p && typeof p.id === "string" && str(p.name, 40)).slice(0, 200).map(p => ({ id: p.id.slice(0, 40), name: str(p.name, 40), price: Number(p.price) > 0 ? r2(Number(p.price)) : 0, group: str(p.group, 24), min: Math.max(0, Math.floor(Number(p.min) || 0)), quick: !!p.quick, off: !!p.off, alias: str(p.alias, 60), code: String(p.code == null ? "" : p.code).replace(/[^\w.-]/g, "").slice(0, 24), icon: str(p.icon, 8), ncm: /^\d{8}$/.test(String(p.ncm == null ? "" : p.ncm)) ? String(p.ncm) : "", cost: Number(p.cost) > 0 ? Math.round(Number(p.cost) * 1e4) / 1e4 : 0, img: typeof p.img === "string" && p.img.length <= 9000 && /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+\/=]+$/.test(p.img) ? p.img : "" }));
     const moves = (Array.isArray(o.moves) ? o.moves : []).filter(m => m && typeof m.id === "string" && ["in", "adjust", "sale", "void"].includes(m.type) && Number.isFinite(Number(m.qty))).slice(-20000).map(m => ({ id: m.id.slice(0, 40), ts: String(m.ts || "").slice(0, 30), type: m.type, pid: String(m.pid || "").slice(0, 40), qty: Math.trunc(Number(m.qty)), sale: String(m.sale || "").slice(0, 40) }));
-    const sales = (Array.isArray(o.sales) ? o.sales : []).filter(x => x && typeof x.id === "string" && Array.isArray(x.items)).slice(-5000).map(x => ({ id: x.id.slice(0, 40), ts: String(x.ts || "").slice(0, 30), method: STORE_METHODS.includes(x.method) ? x.method : "dinheiro", total: r2(Number(x.total) || 0), chargeId: String(x.chargeId || "").slice(0, 40), void: !!x.void,
+    const sales = (Array.isArray(o.sales) ? o.sales : []).filter(x => x && typeof x.id === "string" && Array.isArray(x.items)).slice(-5000).map(x => ({ id: x.id.slice(0, 40), ts: String(x.ts || "").slice(0, 30), method: STORE_METHODS.includes(x.method) ? x.method : "dinheiro", total: r2(Number(x.total) || 0), chargeId: String(x.chargeId || "").slice(0, 40), void: !!x.void, ...(x.voidReason ? { voidReason: String(x.voidReason).slice(0, 80), voidAt: String(x.voidAt || "").slice(0, 30) } : {}),
       items: x.items.slice(0, 100).map(i => ({ pid: String(i.pid || "").slice(0, 40), name: str(i.name, 40), qty: Math.max(1, Math.floor(Number(i.qty) || 1)), price: Number(i.price) > 0 ? r2(Number(i.price)) : (String(i.pid || "").startsWith("btn:") && Number(i.price) < 0 ? r2(Math.max(-99999, Number(i.price))) : 0), cost: Number(i.cost) > 0 ? Math.round(Number(i.cost) * 1e4) / 1e4 : 0, ...(i.promo && Number(i.list) > 0 ? { list: r2(Number(i.list)), promo: str(i.promo, 40) } : {}) })) }));
     const paid = (Array.isArray(o.paid) ? o.paid : []).filter(x => typeof x === "string" && x).slice(-5000).map(x => x.slice(0, 40));
     const notes = (Array.isArray(o.notes) ? o.notes : []).filter(n => n && /^\d{44}$/.test(String(n.chave || ""))).slice(-500).map(n => ({ chave: String(n.chave), nf: str(n.nf, 12), serie: str(n.serie, 4), emit: str(n.emit, 60), cnpj: String(n.cnpj || "").replace(/\D/g, "").slice(0, 14), total: Number(n.total) > 0 ? r2(Number(n.total)) : 0, ts: String(n.ts || "").slice(0, 30), n: Math.max(0, Math.floor(Number(n.n) || 0)) }));
@@ -1782,23 +1782,45 @@
    * Retirada: baixa o estoque na hora (movimento «sale» com sale = "tab:<conta>"), mas NÃO cria venda: a receita só nasce quando a conta é paga.
    * Pagamento: cria vendas (uma por parte; a 1ª leva os itens, as outras vêm sem itens) SEM mexer no estoque de novo. Preço = o do cadastro no momento da retirada. */
   // Celular brasileiro: DDD (11–99) + 9 + 8 dígitos = 11 dígitos. Máscara «(14) 99642-4016» enquanto digita.
+  // Nome de pessoa com cara profissional: «vinicius DIAS peppe» → «Vinicius Dias Peppe» (de/da/do/dos/das/e ficam minúsculas; II, III, IV mantidas)
+  const NAME_LOW = new Set(["de", "da", "do", "das", "dos", "e", "di", "du", "del", "della"]), NAME_ROMAN = new Set(["II", "III", "IV", "VI"]);
+  function nameCase(v) {
+    return String(v == null ? "" : v).replace(/\s+/g, " ").trim().split(" ").map((w, i) => {
+      if (!w) return w; if (NAME_ROMAN.has(w)) return w; const low = w.toLowerCase();
+      if (i > 0 && NAME_LOW.has(low)) return low;
+      return low.replace(/(^|[-'’.])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+    }).join(" ");
+  }
   const phoneDigits = v => String(v == null ? "" : v).replace(/\D/g, "").replace(/^55(?=\d{11}$)/, "").slice(0, 11);
   const phoneOk = v => { const d = phoneDigits(v); return d.length === 11 && Number(d.slice(0, 2)) >= 11 && d[2] === "9"; };
   const TAB_MAX = 300, TAB_LINES = 400;
   function tabClean(list) {
     const str = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
-    return (Array.isArray(list) ? list : []).filter(a => a && typeof a.id === "string" && str(a.name, 40)).slice(-TAB_MAX).map(a => ({
-      id: a.id.slice(0, 40), name: str(a.name, 40), phone: String(a.phone == null ? "" : a.phone).replace(/\D/g, "").slice(0, 15), ts: String(a.ts || "").slice(0, 30), status: a.status === "closed" ? "closed" : "open", wel: String(a.wel || "").slice(0, 30), closedAt: String(a.closedAt || "").slice(0, 30),
+    const out = (Array.isArray(list) ? list : []).filter(a => a && typeof a.id === "string" && str(a.name, 40)).slice(-TAB_MAX).map(a => ({
+      id: a.id.slice(0, 40), num: /^CT-\d{4,6}$/.test(String(a.num || "")) ? a.num : "", ...(a.saldo && Number(a.saldo.amount) > 0 ? { saldo: { amount: r2(Number(a.saldo.amount)), ts: String(a.saldo.ts || "").slice(0, 30) } } : {}), ...(a.moved && Number(a.moved.amount) > 0 ? { moved: { amount: r2(Number(a.moved.amount)), to: str(a.moved.to, 40), ts: String(a.moved.ts || "").slice(0, 30) } } : {}), ...(a.forgive && Number(a.forgive.amount) > 0 ? { forgive: { amount: r2(Number(a.forgive.amount)), reason: str(a.forgive.reason, 80), ts: String(a.forgive.ts || "").slice(0, 30) } } : {}), name: nameCase(str(a.name, 40)), phone: String(a.phone == null ? "" : a.phone).replace(/\D/g, "").slice(0, 15), ts: String(a.ts || "").slice(0, 30), status: a.status === "closed" ? "closed" : "open", wel: String(a.wel || "").slice(0, 30), closedAt: String(a.closedAt || "").slice(0, 30),
       lines: (Array.isArray(a.lines) ? a.lines : []).filter(l => l && typeof l.id === "string").slice(-TAB_LINES).map(l => ({ id: l.id.slice(0, 40), wid: str(l.wid, 40), ts: String(l.ts || "").slice(0, 30), pid: String(l.pid || "").slice(0, 40), name: str(l.name, 40), qty: Math.max(1, Math.floor(Number(l.qty) || 1)), price: Number(l.price) > 0 ? r2(Number(l.price)) : (l.disc && Number(l.price) !== 0 && Number.isFinite(Number(l.price)) ? r2(Math.max(-99999, Math.min(99999, Number(l.price)))) : 0), cost: Number(l.cost) > 0 ? Math.round(Number(l.cost) * 1e4) / 1e4 : 0, void: !!l.void, ...(l.disc ? { disc: true } : {}) })),
       pays: (Array.isArray(a.pays) ? a.pays : []).slice(-40).map(x => ({ ts: String(x && x.ts || "").slice(0, 30), method: STORE_METHODS.includes(x && x.method) ? x.method : "dinheiro", amount: r2(Number(x && x.amount) || 0), sale: String(x && x.sale || "").slice(0, 40) })).filter(x => x.amount > 0) }));
+    let mx = 0; out.forEach(a => { const m = /^CT-(\d+)$/.exec(a.num); if (m) mx = Math.max(mx, Number(m[1])); });
+    out.forEach(a => { if (!a.num) a.num = "CT-" + String(++mx).padStart(4, "0"); });   // número sequencial da conta (CT-0001…): identifica a conta mesmo com o mesmo cliente em dias diferentes
+    return out;
   }
   const tabLive = a => (a.lines || []).filter(l => !l.void);
   const tabTotal = a => r2(tabLive(a).reduce((s, l) => s + l.qty * l.price, 0));
   const tabPaid = a => r2((a.pays || []).reduce((s, x) => s + x.amount, 0));
-  const tabRemaining = a => Math.max(0, r2(tabTotal(a) - tabPaid(a)));
+  const tabRemaining = a => Math.max(0, r2(tabTotal(a) - tabPaid(a) - (a.forgive ? a.forgive.amount : 0) - (a.moved ? a.moved.amount : 0)));
+  // Encerrar a conta DEIXANDO o que falta como saldo no nome da pessoa (nada some: continua a receber). Perdoar = decisão com motivo.
+  function tabLeave(acc, now) { const r = tabRemaining(acc); if (!acc || acc.status !== "open" || !(r > 0.004) || !tabLive(acc).length) return null; acc.status = "closed"; acc.closedAt = (now || new Date()).toISOString(); acc.saldo = { amount: r, ts: acc.closedAt }; return r; }
+  function tabForgive(acc, reason, now) { const r = tabRemaining(acc), why = String(reason || "").replace(/\s+/g, " ").trim().slice(0, 80); if (!acc || !(r > 0.004) || why.length < 3) return null; const d = (now || new Date()).toISOString(); acc.forgive = { amount: r, reason: why, ts: d }; delete acc.saldo; if (acc.status === "open") { acc.status = "closed"; acc.closedAt = d; } return r; }
+  // Saldo antigo da mesma pessoa vira uma linha «Saldo anterior CT-xxxx» na conta nova (só com concordância do cliente, decidida pelo vendedor)
+  function tabMoveSaldo(store, oldAcc, newAcc, now) {
+    if (!oldAcc || !newAcc || oldAcc.id === newAcc.id || oldAcc.status !== "closed") return null; const r = tabRemaining(oldAcc); if (!(r > 0.004)) return null;
+    const w = tabWithdraw(store, newAcc, [{ pid: "btn:saldo:" + (oldAcc.num || oldAcc.id).slice(0, 20), qty: 1, name: ("Saldo anterior " + (oldAcc.num || "")).trim().slice(0, 40), price: r }], now || new Date()); if (!w) return null;
+    oldAcc.moved = { amount: r, to: newAcc.num || newAcc.id, ts: (now || new Date()).toISOString() }; delete oldAcc.saldo; return r;
+  }
+  function tabReopenSaldo(acc) { if (!acc || acc.status !== "closed" || !(tabRemaining(acc) > 0.004)) return false; acc.status = "open"; delete acc.closedAt; delete acc.saldo; return true; }
   // Itens agrupados por produto (para o resumo final e para a 1ª venda)
   function tabItems(a) { const m = new Map(); tabLive(a).forEach(l => { const k = l.pid + "|" + l.price, x = m.get(k) || { pid: l.pid, name: l.name, qty: 0, price: l.price, cost: l.cost, ...(l.disc ? { disc: true } : {}) }; x.qty += l.qty; m.set(k, x); }); return [...m.values()]; }
-  function tabNew(name, phone, now) { const n = String(name || "").replace(/\s+/g, " ").trim().slice(0, 40); if (!n) return null; return { id: "t" + (now || new Date()).getTime().toString(36) + "-" + rid(), name: n, phone: String(phone || "").replace(/\D/g, "").slice(0, 15), ts: (now || new Date()).toISOString(), wel: "", status: "open", closedAt: "", lines: [], pays: [] }; }
+  function tabNew(name, phone, now) { const n = nameCase(name).slice(0, 40); if (!n) return null; return { id: "t" + (now || new Date()).getTime().toString(36) + "-" + rid(), name: n, phone: String(phone || "").replace(/\D/g, "").slice(0, 15), ts: (now || new Date()).toISOString(), wel: "", status: "open", closedAt: "", lines: [], pays: [] }; }
   // items: [{pid, qty}] → { lines, moves } ou null. Conta fechada ou com pagamento iniciado não recebe retirada.
   function tabWithdraw(store, acc, items, now) {
     now = now || new Date(); if (!acc || acc.status !== "open" || (acc.pays || []).length) return null;
@@ -1820,12 +1842,12 @@
     l.void = true; const mv = String(l.pid).startsWith("btn:") ? null : storeMove(store, "void", l.pid, l.qty, now || new Date(), "tab:" + acc.id); return { line: l, move: mv };
   }
   // Desfaz UM pagamento da conta (a venda fica anulada, a conta reabre). Se ele levava os itens, os itens passam para o próximo pagamento.
-  function tabUnpay(store, acc, saleId) {
+  function tabUnpay(store, acc, saleId, reason, now) {
     if (!acc) return null; const k = (acc.pays || []).findIndex(p => p.sale === saleId); if (k < 0) return null;
     const sale = store.sales.find(x => x.id === saleId); if (!sale || sale.void) return null;
-    const amount = acc.pays[k].amount; acc.pays.splice(k, 1); sale.void = true;
+    const amount = acc.pays[k].amount; acc.pays.splice(k, 1); sale.void = true; if (reason) { sale.voidReason = String(reason).replace(/\s+/g, " ").trim().slice(0, 80); sale.voidAt = (now || new Date()).toISOString(); }
     if (sale.items.length) { const nx = acc.pays.map(p => store.sales.find(x => x.id === p.sale)).find(x => x && !x.void); if (nx) { nx.items = sale.items; sale.items = []; } }
-    if (acc.status === "closed") { acc.status = "open"; delete acc.closedAt; }
+    if (acc.status === "closed") { acc.status = "open"; delete acc.closedAt; } delete acc.saldo;
     return { amount, remaining: tabRemaining(acc) };
   }
   // Uma parte do pagamento. Fecha a conta quando o restante zera. Não mexe no estoque (a baixa foi nas retiradas).
@@ -2640,7 +2662,7 @@
     INV_CAP, INV_KINDS, invKey, splitDelimited, parseExpected, inventoryReport, inventoryLookup, inventoryCsv,
     BATCH_CAP, batchKey, newBatch, batchAdd, batchRows, batchSummary, isProduct, isPay, csvSafe, toCsv, batchToCsv,
     SHORTENERS, BRANDS, brandCheck, analyzeUrl, assess, BANK_SITES, barcodeToLinha, parseWifi, parseVcard, gtinCheck, gtinKind,
-    salesList, salesDash, saleStatus, SPLIT_MAX, splitEqual, phoneOk, phoneDigits, tabClean, tabTotal, tabPaid, tabRemaining, tabItems, tabNew, tabWithdraw, tabUndo, tabUnpay, tabPay, proofFlags, closingPack, closingPackParse, closingStore, closingMerge, drawerClean, drawerDay, drawerKey, bankMark, bankConfirm, bankNote, bankState, splitRebalance, splitAdjust, splitUndo, splitSet, splitInfo, splitPay, splitPayer, splitReset, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, parseAliases, payBase, payLink, payLinkParse, parsePageRange, ocrCharVote, payPaid, payRest, payAdd, PAY_METHODS, maskDateTime, e2eBank, ISPB, ocrUnrotate, ocrLayout, ocrSuspects, ocrQtySuggest, moneyFromRead, timeFromRead, parseBrDateTime, ocrLocate, proofsToCsv, proofsToHtml, proofRows, sniffKind, docType, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
+    salesList, salesDash, saleStatus, SPLIT_MAX, splitEqual, phoneOk, phoneDigits, tabClean, tabTotal, tabPaid, tabRemaining, tabItems, tabNew, nameCase, tabLeave, tabForgive, tabReopenSaldo, tabMoveSaldo, tabWithdraw, tabUndo, tabUnpay, tabPay, proofFlags, closingPack, closingPackParse, closingStore, closingMerge, drawerClean, drawerDay, drawerKey, bankMark, bankConfirm, bankNote, bankState, splitRebalance, splitAdjust, splitUndo, splitSet, splitInfo, splitPay, splitPayer, splitReset, calcExpr, parseAdjPresets, adjPresetsText, ADJ_DEFAULT, FEATURES, FEATURE_PAGE, PROFILES, featureDefaults, featuresFromProfile, cleanFeatures, pageEnabled, BACKUP_MAX, backupBuild, backupParse, bankAppIntent, moneyMask, moneyParse, cpfMask, cnpjMask, phoneMask, KEY_TYPES, keyMask, cpfValid, cnpjValid, chargeRef, pixLista, caixaResumo, sellerSlug, saleCode, canonCode, codeInText, PAY_KINDS, maskPixKey, daysUntil, CHARGE_CAP, newCharge, chargeState, chargesSummary, waPhone, waLink, parseAliases, payBase, payLink, payLinkParse, parsePageRange, ocrCharVote, payPaid, payRest, payAdd, PAY_METHODS, maskDateTime, e2eBank, ISPB, ocrUnrotate, ocrLayout, ocrSuspects, ocrQtySuggest, moneyFromRead, timeFromRead, parseBrDateTime, ocrLocate, proofsToCsv, proofsToHtml, proofRows, sniffKind, docType, ocrCalibScore, OCR_CALIB, stripAstral, stripAstral,
     ymKey, SOBRESCREVE, recKey, conflitoTexto, conflitoPartes, achaFornecedor, fzNorm, PLANO_GRUPOS, PLANO_PADRAO, dreGerencial, dreRalo, curvaABC, planoSugere, planoLista, planoGrupoDe, nfeParcelas, nfceChave, nfceTexto, nfceMatchProdutos, imgQualidade, IMGQ, contasAlertas, contasAlertaTexto, recurringState, cleanRecurring, cleanVoce, stmtNumber, stmtDate, parseStatement, matchStatement, matchContas, maskCpfDisplay, sha256Hex, sha256Bytes, auditAppend, auditVerify, auditHead, e2eInfo, parseReceipt, matchReceipt, normTxt, ocrFixNumbers, ocrFindE2E, ocrVoteE2E, ocrExtract, ocrMerge, ocrPayeeCheck, ocrTextDate, ocrIntAmount, parseMachineReport, STORE_METHODS, cleanStore, storeBalances, storeStockIn, storeCount, storeSell, storeVoid, storeSummary, storeApply, adminOverview, adminStores, reconcileBySector, suggestTermMap, gtinValid, privacyKinds, LOOKUP_HOSTS, lookupQuery, lookupUrl, lookupParse, safeLink, FLOW_ACTIONS, cleanFlows, storeSummaryText, storeReportSpec, fuzzyFind, storeLow, storeCartDesc, reconcileTotals, e2eKey, periodRange, closingSummary, chargesToCsv, fillTemplate, guideDirection, guideBox, guideHint, guideLevel, makeFallback,
     userSlug, nfeCheck, nfeMatch, nfePrice, nfeUnitCost, nfeApply, nfeFmtChave, nfeTitle, nfeGtin,
     BANKS, mod11Boleto, mod10, linhaToBarcode, dueDate, nfeValid, parseBoleto, classify

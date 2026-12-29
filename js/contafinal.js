@@ -18,7 +18,7 @@ function tbSend(acc, text) {   // abre o WhatsApp com o texto pronto; quem vende
   if (tbDesktop()) text = String(text).replace(/[\u2600-\u27BF\u2B00-\u2BFF\u2300-\u23FF\uFE0F]/g, "");   // PC: o WhatsApp Web mostra � nesses símbolos
   openUrl(C.waLink(acc.phone, text, { noAstral: tbDesktop() }), "peppe_wa");
 }
-function tbHead(acc) { return "🧾 " + t("tb_msg_head", { n: acc.name }) + (tbLabel() ? " · " + tbLabel() : ""); }
+function tbHead(acc) { return "🧾 " + t("tb_msg_head", { n: acc.name }) + (acc.num ? " · " + acc.num : "") + (tbLabel() ? " · " + tbLabel() : ""); }
 function tbUsed(acc) { return C.tabItems(acc).filter(i => i.price > 0).map(i => i.qty + "× " + i.name).join(", "); }
 function tbMsgWithdraw(acc, lines, now) {
   const sub = lines.reduce((s, l) => s + l.qty * l.price, 0), rows = lines.map(l => "• " + l.qty + "× " + l.name + " — " + tbM(l.qty * l.price));
@@ -83,6 +83,28 @@ function tbNew(after) {
     q.focus();
   });
 }
+const tbSaldosOf = acc => tabs.filter(a => a.id !== acc.id && a.status === "closed" && a.phone && a.phone === acc.phone && tbNorm(a.name) === tbNorm(acc.name) && C.tabRemaining(a) > 0.009);
+function tbSaldoOffer(acc) {   // a pessoa já tem saldo de outra conta: o vendedor decide (nunca soma sozinho)
+  const list = tbSaldosOf(acc); if (!list.length) { tbModalClose(); return; }
+  tbModal(b => {
+    b.append(el("h2", { text: "💼 " + t("tb_so_title", { n: acc.name }) }), el("p", { class: "hint", text: t("tb_so_hint") }));
+    list.forEach(o => { const r = C.tabRemaining(o);
+      b.append(el("div", { class: "tb-wel" }, el("b", { text: t("tb_so_line", { v: tbM(r), c: o.num || "", d: new Date(o.closedAt || o.ts).toLocaleDateString(LANGTAG[lang]) }) }),
+        el("div", { class: "actions" },
+          el("button", { type: "button", class: "primary", text: "➕ " + t("tb_so_add"), onclick: () => tbSaldoAdd(acc, o) }),
+          el("button", { type: "button", text: "🎁 " + t("tb_forgive_short"), onclick: async () => { await tbForgive(o); tbSaldoOffer(acc); } }))));
+    });
+    b.append(el("div", { class: "actions" }, el("button", { type: "button", text: "⏳ " + t("tb_so_later"), onclick: tbModalClose })));
+  });
+}
+async function tbSaldoAdd(acc, o) {
+  const r = C.tabRemaining(o);
+  if (!(await uiConfirm(t("tb_so_ask", { n: acc.name, v: tbM(r), c: o.num || "" }), { ok: t("tb_so_yes"), cancel: t("cancel") }))) return;
+  const live = tabs.find(x => x.id === acc.id) || acc;
+  const moved = C.tabMoveSaldo(store, o, live, new Date()); if (!moved) { toast(t("tb_so_cant"), 7000); return; }
+  saveStore(); saveTabs(); auditLog("tab_saldo_move", null, (acc.name + " · " + (o.num || "") + " → " + (live.num || "") + " · " + tbM(moved) + " · cliente concordou").slice(0, 200));
+  toast(t("tb_so_done", { v: tbM(moved) }), 6000); tbRender(); tbSaldoOffer(live);
+}
 async function tbCreate(name, phone, after, sendWel) {
   if (typeof after !== "function") after = null;
   const nm = String(name || "").replace(/\s+/g, " ").trim(), d = C.phoneDigits(phone); if (!nm || !C.phoneOk(d)) { toast(t("tb_bad_phone")); return; }
@@ -95,7 +117,8 @@ async function tbCreate(name, phone, after, sendWel) {
   const known = tabs.find(x => x.phone === d && x.wel); if (known) a.wel = known.wel;   // número já confirmado por outra conta: não repete as boas-vindas
   tabs.push(a); tabs = C.tabClean(tabs); saveTabs(); auditLog("tab_open", null, a.name.slice(0, 60)); tbView = a.id; tbDraft.clear();
   $("tbModal").classList.add("hidden"); tbRender(); const cur = tabs.find(x => x.id === a.id) || a;
-  if (after) after(cur); else if (sendWel) tbWelcomeSend(cur);   // «Criar conta»: abre com a faixa «Confirmar número»; «Criar e enviar boas-vindas»: já abre o WhatsApp
+  if (after) after(cur); else if (sendWel) tbWelcomeSend(cur);
+  else if (tbSaldosOf(cur).length) tbSaldoOffer(cur);   /* já tinha saldo em outra conta: avisa e deixa o vendedor decidir */   // «Criar conta»: abre com a faixa «Confirmar número»; «Criar e enviar boas-vindas»: já abre o WhatsApp
 }
 function tbWelcomeSend(acc) { tbSend(acc, tbMsgWelcome(acc)); acc.wel = new Date().toISOString(); saveTabs(); auditLog("tab_wel", null, acc.name.slice(0, 60)); tbRender(); }
 function tbEditPhone(acc) {
@@ -109,15 +132,22 @@ function tbEditPhone(acc) {
     ph.focus();
   });
 }
+let tbFilter = "all";   // lista de contas: all · open (abertas) · part (parcial: já pagou algo e ainda falta) · paid (quitadas)
 function tbList(box) {
   const open = tabs.filter(a => a.status === "open"), closed = tabs.filter(a => a.status === "closed");
   box.append(el("div", { class: "actions" }, el("button", { type: "button", class: "primary", text: "➕ " + t("tb_new"), onclick: () => tbNew() })));
+  if (tabs.length > 1) box.append(el("div", { class: "tb-seg", role: "group", "aria-label": t("tb_f_title") }, ...[["all", "tb_f_all"], ["open", "tb_f_open"], ["part", "tb_f_part"], ["saldo", "tb_f_saldo"], ["paid", "tb_f_paid"]].map(([k, key]) => el("button", { type: "button", class: "small" + (tbFilter === k ? " on" : ""), "aria-pressed": String(tbFilter === k), text: t(key), onclick: () => { tbFilter = k; tbRender(); } }))));
   if (!open.length) box.append(el("p", { class: "hint", text: t("tb_none") }));
   const rowFor = a => { const rest = C.tabRemaining(a), part = C.tabPaid(a) > 0;
-    return el("div", { class: "loja-row tb-row tb-tap", role: "button", tabindex: "0", onclick: () => tbConsumo(a), onkeydown: e => { if (e.key === "Enter") tbConsumo(a); } }, el("span", { class: "grow" }, el("b", { text: a.name }), el("span", { class: "hint", text: a.phone ? " · " + C.phoneMask(a.phone) : " · " + t("tb_no_phone") }), part && rest > 0 ? el("span", { class: "hint", text: " · " + t("tb_row_owes", { v: tbM(rest) }) }) : a.status === "closed" ? el("span", { class: "hint", text: " · " + new Date(a.closedAt || a.ts).toLocaleDateString(LANGTAG[lang]) }) : null),
+    return el("div", { class: "loja-row tb-row tb-tap", role: "button", tabindex: "0", onclick: () => tbConsumo(a), onkeydown: e => { if (e.key === "Enter") tbConsumo(a); } }, el("span", { class: "grow" }, el("b", { text: a.name }), a.num ? el("span", { class: "hint", text: " " + a.num }) : el("span"), el("span", { class: "hint", text: a.phone ? " · " + C.phoneMask(a.phone) : " · " + t("tb_no_phone") }), a.forgive ? el("span", { class: "hint", text: " · 🎁 " + t("tb_tag_forgiven") }) : el("span"), a.moved ? el("span", { class: "hint", text: " · ↪ " + t("tb_tag_moved", { c: a.moved.to }) }) : el("span"), (part || a.status === "closed") && rest > 0 ? el("span", { class: "hint", text: " · " + t("tb_row_owes", { v: tbM(rest) }) }) : a.status === "closed" ? el("span", { class: "hint", text: " · " + new Date(a.closedAt || a.ts).toLocaleDateString(LANGTAG[lang]) }) : null),
       el("b", { text: tbM(C.tabTotal(a)) }), a.status === "open" ? el("button", { type: "button", class: "small primary", text: t("tb_open"), onclick: e => { e.stopPropagation(); tbView = a.id; tbDraft.clear(); tbRender(); } }) : el("span", { class: "hint", text: "›" })); };
+  if (tbFilter !== "all" && tabs.length > 1) {   // filtro: mostra direto as contas da situação escolhida (abertas e fechadas juntas), mais novas primeiro
+    const pick = tabs.filter(a => tbFilter === "open" ? a.status === "open" : tbFilter === "paid" ? a.status === "closed" && C.tabRemaining(a) < 0.01 : tbFilter === "saldo" ? a.status === "closed" && C.tabRemaining(a) > 0.009 : a.status === "open" && C.tabPaid(a) > 0 && C.tabRemaining(a) > 0).slice().reverse();
+    if (!pick.length) box.append(el("p", { class: "hint", text: t("tb_f_none") })); pick.slice(0, 80).forEach(a => box.append(rowFor(a))); return;
+  }
   open.forEach(a => box.append(rowFor(a)));
   const sum = open.reduce((s, a) => s + C.tabRemaining(a), 0);
+  { const sd = closed.filter(a => C.tabRemaining(a) > 0.009), sv = sd.reduce((x, a) => x + C.tabRemaining(a), 0); if (sd.length) box.append(el("p", { class: "tb-owes", text: "💼 " + t("tb_saldos_sum", { n: String(sd.length), v: tbM(Math.round(sv * 100) / 100) }) })); }
   if (open.length) box.append(el("p", { class: "hint", text: t("tb_open_sum", { n: String(open.length), v: tbM(Math.round(sum * 100) / 100) }) }));
   if (closed.length) {
     box.append(el("button", { type: "button", class: "small", text: (tbShowClosed ? "▾ " : "▸ ") + t("tb_closed", { n: String(closed.length) }), onclick: () => { tbShowClosed = !tbShowClosed; tbRender(); } }));
@@ -143,6 +173,7 @@ function tbAccount(box, acc) {
   const paying = (acc.pays || []).length > 0, bal = C.storeBalances(store);
   box.append(el("div", { class: "actions" }, el("button", { type: "button", class: "small", text: "← " + t("tb_back"), onclick: () => { tbView = ""; tbDraft.clear(); tbRender(); } })));
   box.append(el("div", { class: "cx-head" }, el("span", {}, el("b", { text: acc.name }), el("span", { class: "hint", text: acc.phone ? " · " + C.phoneMask(acc.phone) : " · " + t("tb_no_phone") })), el("span", { class: "cx-total", text: tbM(C.tabRemaining(acc)) })));
+  if (acc.status === "open" && tbSaldosOf(acc).length) { const sd = tbSaldosOf(acc), tot = sd.reduce((x, o) => x + C.tabRemaining(o), 0); box.append(el("div", { class: "tb-wel" }, el("b", { text: "💼 " + t("tb_so_banner", { v: tbM(Math.round(tot * 100) / 100), c: sd.map(o => o.num).join(", ") }) }), el("div", { class: "actions" }, el("button", { type: "button", class: "small primary", text: t("tb_so_see"), onclick: () => tbSaldoOffer(acc) })))); }
   if (!paying && acc.status === "open") box.append(acc.wel
     ? el("p", { class: "hint" }, "✔ " + t("tb_wel_done", { h: tbHm(acc.wel) }) + " ", el("button", { type: "button", class: "small", text: "✏️ " + t("tb_fix_phone"), onclick: () => tbEditPhone(acc) }))
     : el("div", { class: "tb-wel" }, el("b", { text: "📲 " + t("tb_wel_title") }), el("div", { class: "tb-wel-num", text: C.phoneMask(acc.phone) }), el("p", { class: "hint", text: t("tb_wel_hint") }),
@@ -216,7 +247,7 @@ function tbModalClose() { $("tbModal").classList.add("hidden"); tbRender(); }
 function tbConsumo(acc) {   // toque na conta: tudo de uma vez — retiradas, pagamentos, quanto falta
   const total = C.tabTotal(acc), paid = C.tabPaid(acc), rest = C.tabRemaining(acc), open = acc.status === "open", canUndo = open && !(acc.pays || []).length;
   tbModal(b => {
-    b.append(el("div", { class: "cx-head" }, el("span", {}, el("b", { text: "👁 " + acc.name }), el("span", { class: "hint", text: " · " + (acc.phone ? C.phoneMask(acc.phone) : t("tb_no_phone")) })), el("span", { class: "cx-total", text: rest > 0 ? tbM(rest) : "✔ " + tbM(0) })),
+    b.append(el("div", { class: "cx-head" }, el("span", {}, el("b", { text: "👁 " + acc.name }), el("span", { class: "hint", text: (acc.num ? " · " + acc.num : "") + " · " + (acc.phone ? C.phoneMask(acc.phone) : t("tb_no_phone")) })), el("span", { class: "cx-total", text: rest > 0 ? tbM(rest) : "✔ " + tbM(0) })),
       el("p", { class: "hint", text: (open ? t("tb_st_open") : t("tb_st_closed", { d: new Date(acc.closedAt || acc.ts).toLocaleDateString(LANGTAG[lang]) })) + " · " + t("tb_since", { h: tbHm(acc.ts) }) }));
     b.append(el("div", { class: "tb-sum" }, el("span", { text: t("tb_sum_total", { v: tbM(total) }) }), el("span", { text: t("tb_sum_paid", { v: tbM(paid) }) }), el("b", { class: rest > 0 ? "tb-owes" : "", text: rest > 0 ? t("tb_sum_rest", { v: tbM(rest) }) : t("tb_sum_ok") })));
     b.append(el("h3", { text: t("tb_h_items") }));
@@ -231,13 +262,55 @@ function tbConsumo(acc) {   // toque na conta: tudo de uma vez — retiradas, pa
     if (!(acc.pays || []).length) b.append(el("p", { class: "hint", text: t("tb_no_pays") }));
     (acc.pays || []).forEach(p => { const sale = store.sales.find(x => x.id === p.sale), ch = sale && sale.chargeId ? charges.find(x => x.id === sale.chargeId) : null, n = ch ? (ch.proofIds || []).length : 0;
       b.append(el("div", { class: "loja-row" }, el("span", { class: "grow", text: "✔ " + tbHm(p.ts) + " · " + tbMethod(p.method) + (ch && ch.card ? " · " + t("rc_mode_" + ch.card.mode) + (ch.card.n > 1 ? " " + ch.card.n + "x" : "") : "") + (ch && ch.cash && ch.cash.change > 0 ? " · " + t("tb_troco_of", { v: tbM(ch.cash.change) }) : "") }), el("b", { text: tbM(p.amount) }),
-        n ? el("button", { type: "button", class: "small", text: "📷 " + t("tb_see_photo", { n: String(n) }), onclick: () => svPhotoOpen(ch, 0) }) : el("span"))); });
+        n ? el("button", { type: "button", class: "small", text: "📷 " + t("tb_see_photo", { n: String(n) }), onclick: () => svPhotoOpen(ch, 0) }) : el("span"),
+        el("button", { type: "button", class: "small", text: "↩ " + t("tb_unpay"), onclick: () => tbUnpay(acc, p) }))); });
+    if (!open && rest > 0.009) b.append(el("p", { class: "tb-owes", text: "💼 " + t("tb_saldo_line", { v: tbM(rest) }) }));
+    if (acc.forgive) b.append(el("p", { class: "hint", text: "🎁 " + t("tb_forgiven_line", { v: tbM(acc.forgive.amount), w: acc.forgive.reason, d: new Date(acc.forgive.ts).toLocaleDateString(LANGTAG[lang]) }) }));
     const acts = [];
+    if (!open && rest > 0.009) acts.push(el("button", { type: "button", class: "primary", text: "💰 " + t("tb_saldo_receive"), onclick: () => tbSaldoReceive(acc) }), el("button", { type: "button", text: "🎁 " + t("tb_forgive_short"), onclick: () => tbForgive(acc) }));
     if (open) acts.push(el("button", { type: "button", class: "primary", text: "➕ " + t("tb_launch"), onclick: () => { tbView = acc.id; tbDraft.clear(); tbModalClose(); } }));
     if (open && total > 0) acts.push(el("button", { type: "button", class: "primary", text: "🏁 " + t("tb_close"), onclick: () => tbCloseOpen(acc) }));
     acts.push(el("button", { type: "button", text: "📲 " + t("tb_resend"), disabled: !acc.lines.length, onclick: () => tbSendReceipt(acc) }), el("button", { type: "button", text: t("tb_done"), onclick: tbModalClose }));
     b.append(el("div", { class: "actions" }, ...acts));
   });
+}
+async function tbAskReason(what) {   // desfazer dinheiro já recebido é decisão que mexe no caixa: o motivo é OBRIGATÓRIO e vai para a auditoria
+  for (;;) { const v = await uiPrompt(t("tb_reason_ask", { w: what }), ""); if (v === null || v === undefined) return null;
+    const r = String(v).replace(/\s+/g, " ").trim().slice(0, 80); if (r.length >= 3) return r; toast(t("tb_reason_need"), 5000); }
+}
+function tbSplitTrim(acc) {   // a conta vai ser encerrada com saldo/perdoada: a divisão fecha só com as partes JÁ pagas (as abertas somem) e a cobrança deixa de ficar pendente
+  const c = tbSplitLive(acc); if (!c) return; const sh = c.split.shares, paid = sh.filter(x => x.state === "paid");
+  if (!paid.length) { c.cancelled = { at: new Date().toISOString(), reason: "Conta no final: encerrada sem receber nenhuma parte", by: "" }; c.dirty = true; }
+  else { const map = new Map(); c.split.shares = paid.map((x, k) => { map.set(x.i, k); return Object.assign(x, { i: k }); }); c.split.n = c.split.shares.length; (c.parts || []).forEach(pt => { if (Number.isInteger(pt.share) && map.has(pt.share)) pt.share = map.get(pt.share); });
+    c.trimmedFrom = c.amount; c.amount = Math.round(paid.reduce((a, x) => a + x.amount * 100, 0)) / 100; c.received = true; c.receivedAt = (c.parts && c.parts.length ? c.parts[c.parts.length - 1].at : new Date().toISOString()); c.dirty = true; }
+  saveCharges(); if (typeof renderCharges === "function") renderCharges(); if (c.received && typeof afterReceived === "function") try { afterReceived(c, "dividida"); } catch (e) { PeppeGuard.log("contafinal:trim", e); }
+  tbSplitCh = null;
+}
+async function tbLeave(acc) {   // encerra deixando o restante como saldo no nome da pessoa (continua a receber)
+  const rest = C.tabRemaining(acc); if (!(rest > 0.009)) return;
+  if (!(await uiConfirm(t("tb_leave_ask", { n: acc.name, v: tbM(rest) }), { ok: t("tb_leave_ok"), cancel: t("cancel") }))) return;
+  tbSplitTrim(acc);
+  if (!C.tabLeave(acc, new Date())) { toast(t("tb_cant")); return; }
+  saveTabs(); auditLog("tab_saldo", null, (acc.name + " · " + (acc.num || "") + " · saldo " + tbM(rest)).slice(0, 200)); tbView = ""; tbModalClose(); tbRender(); toast(t("tb_leave_done", { v: tbM(rest) }), 6000);
+}
+async function tbForgive(acc) {   // perdoar o restante: decisão que mexe no caixa → motivo obrigatório + auditoria
+  const rest = C.tabRemaining(acc); if (!(rest > 0.009)) return;
+  const why = await tbAskReason(t("tb_forgive_what", { v: tbM(rest), n: acc.name })); if (!why) return;
+  if (!(await uiConfirm(t("tb_forgive_ask", { n: acc.name, v: tbM(rest), w: why }), { ok: t("tb_forgive_ok"), cancel: t("cancel") }))) return;
+  tbSplitTrim(acc);
+  if (!C.tabForgive(acc, why, new Date())) { toast(t("tb_cant")); return; }
+  saveTabs(); auditLog("tab_forgive", null, (acc.name + " · " + (acc.num || "") + " · perdoado " + tbM(rest) + " · motivo: " + why).slice(0, 200)); tbView = ""; tbModalClose(); tbRender(); toast(t("tb_forgive_done", { v: tbM(rest) }), 6000);
+}
+async function tbSaldoReceive(acc) { if (C.tabReopenSaldo(acc)) { saveTabs(); tbRender(); tbCloseOpen(acc); } }
+async function tbUnpay(acc, p, back) {   // desfaz UM pagamento da conta (errei a forma/valor): a venda é anulada e a conta reabre
+  const sale = store.sales.find(x => x.id === p.sale), ch = sale && sale.chargeId ? charges.find(x => x.id === sale.chargeId) : null;
+  if (ch && ch.split && ch.split.shares && ch.split.shares.length && !ch.cancelled) { toast(t("tb_unpay_split"), 8000); tbModalClose(); splitViewOpen(ch); return; }
+  if (!(await uiConfirm(t("tb_unpay_ask", { m: tbMethod(p.method), v: tbM(p.amount) }), { ok: t("tb_unpay_ok_btn"), cancel: t("cancel") }))) return;
+  const why = await tbAskReason(tbMethod(p.method) + " " + tbM(p.amount)); if (!why) return;
+  const u = C.tabUnpay(store, acc, p.sale, why); if (!u) { toast(t("tb_cant")); return; }
+  if (ch && !ch.cancelled) { ch.cancelled = { at: new Date().toISOString(), reason: ("Conta no final: pagamento desfeito — " + why).slice(0, 120), by: "" }; ch.dirty = true; saveCharges(); if (typeof renderCharges === "function") renderCharges(); }
+  saveStore(); saveTabs(); auditLog("tab_unpay", null, (acc.name + " · " + p.method + " · " + tbM(u.amount) + " · motivo: " + why).slice(0, 200));
+  if (typeof lojaRender === "function") lojaRender(); toast(t("tb_unpay_ok", { v: tbM(u.amount) }), 5000); tbRender(); if (back === "close") tbCloseOpen(acc); else tbConsumo(acc);
 }
 async function tbUndoLine(acc, id) {
   const l = acc.lines.find(x => x.id === id); if (!l || !(await uiConfirm(t("tb_undo_q", { q: String(l.qty), p: l.name })))) return;
@@ -282,8 +355,10 @@ function tbCloseOpen(acc) {
     b.append(el("h2", { text: "🏁 " + t("tb_close") + " — " + acc.name }));
     C.tabItems(acc).forEach(i => b.append(el("div", { class: "loja-row" }, el("span", { class: "grow", text: i.qty + "× " + i.name }), el("span", { text: tbM(i.qty * i.price) }))));
     b.append(el("p", {}, el("b", { text: t("tb_msg_total", { v: tbM(C.tabTotal(acc)) }) }), el("span", { class: "hint", text: C.tabPaid(acc) ? " · " + t("tb_paid_so_far", { p: tbM(C.tabPaid(acc)), r: tbM(rest) }) : "" })));
+    (acc.pays || []).forEach(p => b.append(el("div", { class: "loja-row" }, el("span", { class: "grow", text: "✔ " + tbHm(p.ts) + " · " + tbMethod(p.method) }), el("b", { text: tbM(p.amount) }), el("button", { type: "button", class: "small", text: "↩ " + t("tb_unpay"), onclick: () => tbUnpay(acc, p, "close") }))));   /* errou a forma/valor? desfaz aqui mesmo, sem dar voltas */
     b.append(el("div", { class: "actions" }, el("button", { type: "button", text: "📲 " + t("tb_send_final"), onclick: () => tbSendReceipt(acc) })));
     if (rest > 0.009) { const lv = tbSplitLive(acc), inf = lv ? C.splitInfo(lv) : null; b.append(el("div", { class: "actions" }, el("button", { type: "button", text: lv ? t("tb_split_resume", { p: String(inf.paid), n: String(inf.n) }) : "✂️ " + t("tb_split_btn"), onclick: () => tbSplitStart(acc) }))); }
+    if (rest > 0.009) b.append(el("p", { class: "hint", text: t("tb_leave_hint") }), el("div", { class: "actions" }, el("button", { type: "button", text: "📌 " + t("tb_leave_btn", { v: tbM(rest) }), onclick: () => tbLeave(acc) }), el("button", { type: "button", text: "🎁 " + t("tb_forgive_btn", { v: tbM(rest) }), onclick: () => tbForgive(acc) })));
     const lvv = tbSplitLive(acc); if (lvv && C.splitInfo(lvv).open > 0) { b.append(el("p", { class: "hint", text: t("tb_split_live") }), el("div", { class: "actions" }, el("button", { type: "button", text: t("tb_done"), onclick: tbModalClose }))); return; }   /* dividida: só pelas partes */
     b.append(el("div", { class: "field" }, el("label", { for: "tbAmt", text: t("tb_part_amt") }), el("input", { id: "tbAmt", type: "text", inputmode: "decimal", autocomplete: "off", value: C.moneyMask(String(Math.round(rest * 100))) })));
     $("tbAmt") ; const amt = () => { const v = Number(C.moneyParse(($("tbAmt") || {}).value || "") || 0); return v > 0 ? v : 0; };
@@ -365,11 +440,13 @@ PeppeGuard.step("contafinal#2", () => {
   if (window.MutationObserver) { const ob = new MutationObserver(tbRcWatch); ["cashModal", "cardModal"].forEach(id => ob.observe($(id), { attributes: true, attributeFilter: ["class"] })); }
   const _sp = spAfterPaid; spAfterPaid = function (c, i, how) { const r = _sp.apply(this, arguments); try { tbSplitShare(c, i); } catch (e) { PeppeGuard.log("contafinal:split", e); } return r; };
   const _su = spUndo; spUndo = async function (c, i) {   /* desfazer a parte aqui já desfaz o pagamento dela na conta (ninguém precisa dar voltas) */
-    const x = tbSplitCh, reg = !!(x && x.c === c && x.done.has(i)), r = await _su.apply(this, arguments);
-    if (reg && c.split.shares[i] && c.split.shares[i].state !== "paid") { try {
-      const acc = tabs.find(a => a.id === x.id), sh = c.split.shares[i], pay = acc ? [...(acc.pays || [])].reverse().find(p => { const sl = store.sales.find(v => v.id === p.sale); return sl && !sl.void && sl.chargeId === c.id && Math.abs(p.amount - sh.amount) < 0.005; }) : null;
-      const u = pay ? C.tabUnpay(store, acc, pay.sale) : null; x.done.delete(i);
-      if (u) { saveStore(); saveTabs(); auditLog("tab_unpay", null, (acc.name + " · " + tbM(u.amount) + " · parte " + (i + 1)).slice(0, 200)); if (typeof lojaRender === "function") lojaRender(); toast(t("tb_unpay_ok", { v: tbM(u.amount) }), 5000); }
+    let why = ""; { const s0 = c.split && c.split.shares[i]; if (s0 && s0.state === "paid" && !c.cancelled) { why = await tbAskReason((typeof spMName === "function" ? spMName(s0.method) : s0.method) + " " + tbM(s0.amount) + " · parte " + (i + 1)); if (!why) return; } }
+    const r = await _su.apply(this, arguments), sh = c.split && c.split.shares[i];
+    if (sh && sh.state !== "paid") { try {
+      let acc = null, pay = null;
+      for (const a of tabs) { const f = [...(a.pays || [])].reverse().find(p => { const sl = store.sales.find(v => v.id === p.sale); return sl && !sl.void && sl.chargeId === c.id && Math.abs(p.amount - sh.amount) < 0.005; }); if (f) { acc = a; pay = f; break; } }
+      const u = pay ? C.tabUnpay(store, acc, pay.sale, why) : null; if (tbSplitCh && tbSplitCh.c === c) tbSplitCh.done.delete(i);
+      if (u) { saveStore(); saveTabs(); auditLog("tab_unpay", null, (acc.name + " · " + tbM(u.amount) + " · parte " + (i + 1) + (why ? " · motivo: " + why : "")).slice(0, 200)); if (typeof lojaRender === "function") lojaRender(); toast(t("tb_unpay_ok", { v: tbM(u.amount) }), 5000); }
     } catch (e) { PeppeGuard.log("contafinal:unpay", e); } }
     return r;
   };

@@ -771,6 +771,7 @@ html.app-ready #splash{animation:spOut .28s forwards;pointer-events:none}
 .tb-seg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .tb-seg button{border-radius:999px;padding:8px 14px;font-size:14px}
 .tb-seg button[aria-selected="true"]{background:var(--accent,#0a7d52);color:#fff;border-color:transparent}
+.tb-seg button[aria-pressed="true"]{background:var(--accent,#0a7d52);color:#fff;border-color:transparent}
 .tb-tap{cursor:pointer}.tb-tap:hover{background:rgba(127,127,127,.12)}
 .tb-wel{border:2px solid var(--accent,#0a7d52);border-radius:12px;padding:10px 12px;margin:8px 0}
 .tb-wel-num{font-size:24px;font-weight:700;letter-spacing:.5px;margin:4px 0}

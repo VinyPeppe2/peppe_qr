@@ -10,7 +10,7 @@ const clientsByNum = d => { const n = C.waPhone(d); return n ? clients.filter(c 
 
 /* Cadastra (ou reaproveita) o cliente. Número já cadastrado com OUTRO nome: pergunta, e deixa seguir se a pessoa quiser. Devolve o cliente usado ou null. */
 async function clientUpsert(name, digits) {
-  name = String(name || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  name = C.nameCase(name).slice(0, 40);
   if (!name || !C.waPhone(digits)) return null;
   const same = clientsByNum(digits);
   const mine = same.find(c => clientNameKey(c.name) === clientNameKey(name)); if (mine) return mine;
